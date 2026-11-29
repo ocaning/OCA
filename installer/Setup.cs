@@ -42,7 +42,7 @@ namespace OCASetup
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OCA";
 
         public static bool Installed { get { return File.Exists(Exe); } }
-        public static bool StartupOn { get { return File.Exists(StartupLink); } }
+        public static bool StartupOn { get { return File.Exists(StartupLink) || OCA.LogonTask.Exists(); } }
 
         [STAThread]
         static int Main(string[] args)
@@ -130,8 +130,14 @@ namespace OCASetup
 
             if (status != null) status(L.T("Kısayollar oluşturuluyor…", "Creating shortcuts…"));
             Shortcut(StartMenuLink, Exe);
-            if (startWithWindows) Shortcut(StartupLink, Exe);
-            else if (File.Exists(StartupLink)) File.Delete(StartupLink);
+            // Windows açılınca: oturum açılır açılmaz başlatan görev (Başlangıç klasörü kısayolu geç çalışıyordu);
+            // görev oluşturulamazsa eski yöntem
+            if (startWithWindows)
+            {
+                if (OCA.LogonTask.Create(Exe)) { if (File.Exists(StartupLink)) File.Delete(StartupLink); }
+                else Shortcut(StartupLink, Exe);
+            }
+            else { OCA.LogonTask.Delete(); if (File.Exists(StartupLink)) File.Delete(StartupLink); }
             if (File.Exists(LegacyStartupLink)) try { File.Delete(LegacyStartupLink); } catch { }
 
             using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
@@ -195,6 +201,7 @@ namespace OCASetup
             StopShells(status);
             if (status != null) status(L.T("Dosyalar kaldırılıyor…", "Removing files…"));
             foreach (var f in new[] { StartMenuLink, StartupLink }) try { if (File.Exists(f)) File.Delete(f); } catch { }
+            OCA.LogonTask.Delete();
             try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
             for (int i = 0; i < 20 && Directory.Exists(InstallDir); i++) { try { Directory.Delete(InstallDir, true); } catch { Thread.Sleep(300); } }
             if (removeData) for (int i = 0; i < 10 && Directory.Exists(DataDir); i++) { try { Directory.Delete(DataDir, true); } catch { Thread.Sleep(300); } }

@@ -142,6 +142,10 @@ namespace OCA
             { "Güncelleme denetlenemedi.", "Could not check for updates." }, { "Yeni sürüm: ", "New version: " }, { "Şimdi güncelle", "Update now" },
             { "İndiriliyor…", "Downloading…" }, { "Güncelleme kuruluyor, OCA yeniden başlayacak…", "Installing the update, OCA will restart…" },
             { "İndirilemedi.", "Download failed." }, { "Kaldır…", "Uninstall…" }, { "Lisans: MIT", "License: MIT" },
+
+            // ---- Metin boyutu ----
+            { "Metin boyutu", "Text size" }, { "Varsayılana dön (%100)", "Reset to default (100%)" },
+            { "Masaüstü grupları, üst bar, Başlat ve menüler. Windows'un ölçek ayarını değiştirmez.", "Desktop groups, top bar, Start and menus. Doesn't change the Windows scale setting." },
         };
     }
 }

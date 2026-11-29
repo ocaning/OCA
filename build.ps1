@@ -42,7 +42,7 @@ $setupRefs = @("$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$
 $setupExe = Join-Path $dist 'OCA-Setup.exe'
 & "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/out:$setupExe" `
   "/resource:$ocaExe,OCA.exe" "/resource:$(Join-Path $root 'LICENSE'),LICENSE.txt" ($setupRefs | ForEach-Object { "/r:$_" }) `
-  (Join-Path $root 'installer\Setup.cs') $gen
+  (Join-Path $root 'installer\Setup.cs') (Join-Path $root 'src\LogonTask.cs') $gen
 if ($LASTEXITCODE -ne 0) { throw "Kurulum derlenemedi ($LASTEXITCODE)" }
 Remove-Item $gen
 Write-Host "Derlendi: OCA $version -> $ocaExe, $setupExe"

@@ -152,7 +152,10 @@ namespace OCA
             items.Children.Clear();
             var startMark = new Border { Width = 30, Height = 30, CornerRadius = new CornerRadius(9), Background = Ui.B(Ui.Accent) };
             startMark.Child = new Grid { Width = 14, Height = 14, Children = { Ui.StartMark(14, Colors.White) } };
-            var start = Ui.Button(startMark, 11, delegate { App.Start.Toggle(false); });
+            // Düğmeye basılınca Başlat odağı kaybedip kendiliğinden kapanıyor; tıklama bırakılınca da Toggle onu yeniden
+            // açıyordu (ikinci tıklama kapatmıyordu). Karar, fareye basıldığı andaki duruma göre verilir.
+            var start = Ui.Button(startMark, 11, delegate { if (startWasOpen) App.Start.Close(); else App.Start.Open(false); });
+            start.PreviewMouseLeftButtonDown += delegate { startWasOpen = App.Start.IsOpen; };
             start.Width = 38; start.Height = 38; start.ToolTip = Lang.S("Başlat");
             start.MouseRightButtonUp += delegate(object o, MouseButtonEventArgs e) { e.Handled = true; DockMenu(); };
             items.Children.Add(start);
@@ -212,6 +215,7 @@ namespace OCA
         }
 
         static int cycle;
+        bool startWasOpen;
 
         void Click(Pin pin, List<AppWin> ws)
         {
@@ -234,6 +238,7 @@ namespace OCA
                 .Item("", "YouTube widget'ı", delegate { App.Widgets.Create("youtube"); })
                 .Line()
                 .Item("", "Dock görünümü (saydamlık, hep önde)", Look.DockLookMenu)
+                .Item("\uE8E9", "Metin boyutu", Look.TextSizeMenu)
                 .Item("", "Görev Yöneticisi", delegate { Shell.Open("taskmgr.exe"); })
                 .Item("", "Windows Ayarları", delegate { Shell.Open("ms-settings:"); })
                 .Line()

@@ -66,7 +66,9 @@ namespace OCA
         {
             if (showProc != null) return;
             showProc = OnShow;
+            fgProc = OnForeground;
             SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, showProc, 0, 0, 0x0002);   // EVENT_OBJECT_SHOW, süreç dışı, kendi sürecimiz hariç
+            SetWinEventHook(0x0003, 0x0003, IntPtr.Zero, fgProc, 0, 0, 0x0002);     // EVENT_SYSTEM_FOREGROUND
         }
 
         // Gezgin yeniden başlarsa yeni görev çubuğu penceresine bölgeyi hemen uygula (gizleme yok)
@@ -74,14 +76,57 @@ namespace OCA
         {
             if (idObject != 0 || hwnd == IntPtr.Zero || DateTime.Now < unblankUntil) return;
             string cls = N.ClassOf(hwnd);
+            if (cls == "tooltips_class32" || cls == "Xaml_WindowedPopupClass") { HidePopup(hwnd); return; }
             if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") return;
             Blank(hwnd);
             flashes++;
             if (flashes <= 3) App.Log("Gorev cubugu gosterildi (gorunmez bolgeli)");
         }
 
+        // Görünmez görev çubuğunun kendi araç ipuçları / açılır pencereleri ("Başlat" etiketi gibi): sahibi Windows görev
+        // çubuğuysa çizilmesin. Pencere küçültülünce Windows odağı görev çubuğuna verip Başlat düğmesinin ipucunu sol altta
+        // bir an gösteriyordu.
+        static readonly System.Collections.Generic.HashSet<IntPtr> hiddenPopups = new System.Collections.Generic.HashSet<IntPtr>();
+        static void HidePopup(IntPtr h)
+        {
+            IntPtr owner = N.GetAncestor(h, 3);   // GA_ROOTOWNER
+            if (owner == IntPtr.Zero || owner == h || owner == TrayHost.Own) return;
+            string oc = N.ClassOf(owner);
+            if (oc != "Shell_TrayWnd" && oc != "Shell_SecondaryTrayWnd") return;
+            SetWindowRgn(h, CreateRectRgn(0, 0, 0, 0), true);
+            if (hiddenPopups.Add(h) && hiddenPopups.Count <= 3) App.Log("Gorev cubugu ipucu gizlendi: " + N.ClassOf(h));
+        }
+
+        static void ShowPopups()
+        {
+            foreach (var h in hiddenPopups) if (N.IsWindow(h)) SetWindowRgn(h, IntPtr.Zero, false);
+            hiddenPopups.Clear();
+        }
+
+        // Görev çubuğu (görünmezken) odağı aldıysa odağı en üstteki uygulama penceresine, yoksa masaüstüne ver.
+        // Gizli simgeler paneli açıkken (Win+B ile bilerek odaklanılır) dokunulmaz.
+        static WinEventProc fgProc;
+        static int fgMoves;
+        static void OnForeground(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
+        {
+            if (hwnd == IntPtr.Zero || DateTime.Now < unblankUntil || hwnd == TrayHost.Own) return;
+            string cls = N.ClassOf(hwnd);
+            if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") return;
+            App.OnUi(delegate
+            {
+                if (DateTime.Now < unblankUntil || N.GetForegroundWindow() != hwnd) return;
+                IntPtr target = IntPtr.Zero;
+                foreach (var w in Wins.List()) if (!w.Minimized) { target = w.Hwnd; break; }
+                if (target == IntPtr.Zero) target = N.FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Progman", null);
+                if (target == IntPtr.Zero) return;
+                N.ForceForeground(target);
+                if (++fgMoves <= 3) App.Log("Gorev cubugu odak aldi: odak " + N.ClassOf(target) + " penceresine verildi");
+            });
+        }
+
         public static void Restore()
         {
+            ShowPopups();
             IntPtr t = Tray();
             if (t != IntPtr.Zero) { SetWindowRgn(t, IntPtr.Zero, true); N.ShowWindow(t, 8); }
             IntPtr s = IntPtr.Zero;
@@ -107,6 +152,7 @@ namespace OCA
         {
             peekUntil = DateTime.Now.AddSeconds(6);
             unblankUntil = peekUntil;
+            ShowPopups();   // gizli simgeler panelindeki ipuçları görünsün
             IntPtr t = Tray();
             if (t != IntPtr.Zero) { SetWindowRgn(t, IntPtr.Zero, true); N.ShowWindow(t, 8); }
             N.Keys(N.VK_LWIN, 0x42);                       // Win+B: bildirim alanına odaklan

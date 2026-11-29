@@ -89,6 +89,7 @@ namespace OCA
         public void KeepAtBottom() { foreach (var t in Tiles) if (t.Panel == null) t.SendToBottom(); }
 
         public void RefreshAll() { foreach (var t in Tiles) t.Refresh(); }
+        public void Restyle() { foreach (var t in Tiles) t.Restyle(); }   // metin boyutu değişti: grupları yeniden diz
 
         // Dosya/klasörü taşı; aynı ad varsa (2), (3) ekle
         public static string MoveInto(string src, string destDir)
@@ -122,6 +123,8 @@ namespace OCA
         public string GroupName;
         public ShellWindow Win;
         public GroupPanel Panel;
+        public DateTime PanelClosedAt = DateTime.MinValue;
+        bool panelWasOpen;
         readonly Border face;
         readonly UniformGrid minis;
         readonly TextBlock label;
@@ -256,7 +259,13 @@ namespace OCA
             Win.Content = root;
             Win.Cursor = Cursors.Hand;
 
-            hit.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { down = true; moved = false; downAt = e.GetPosition(Win); };
+            // Açık grubun kutusuna yeniden tıklamak onu kapatır. Panel odağı kaybedince fareye basılır basılmaz kapanabildiği
+            // için, basıldığı anda açık mıydı (ya da az önce mi kapandı) ona bakılır; yoksa bırakınca yeniden açılırdı.
+            hit.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                down = true; moved = false; downAt = e.GetPosition(Win);
+                panelWasOpen = Panel != null || (DateTime.Now - PanelClosedAt).TotalMilliseconds < 400;
+            };
             // Taşıma: kendi sürüklememiz; yakındaki ızgaraya / diğer grupların kenarlarına mıknatıs gibi yapışır
             hit.MouseMove += delegate(object s, MouseEventArgs e)
             {
@@ -283,7 +292,11 @@ namespace OCA
                     SendToBottom();
                     return;
                 }
-                if (down && !moved) OpenPanel(false);
+                if (down && !moved)
+                {
+                    if (!panelWasOpen) OpenPanel(false);
+                    else if (Panel != null) Panel.CloseNow();
+                }
                 down = false;
             };
             hit.LostMouseCapture += delegate { if (dragging) { dragging = false; owner.Save(); SendToBottom(); } };
@@ -428,7 +441,8 @@ namespace OCA
             var dock = new DockPanel { LastChildFill = true };
             var wrap = new WrapPanel { Margin = new Thickness(6, 6, 6, 6) };
             double innerW = CellW * Cols - 12 - 12 - 2, innerH = CellH * Rows - 6 - 26 - 14;
-            int perRow = Math.Max(1, (int)(innerW / 72)), rowsFit = Math.Max(1, (int)(innerH / 74));
+            double rowH = 74 + SystemFonts.IconFontSize * 1.34 * Math.Max(0, Ui.TextScale - 1);
+            int perRow = Math.Max(1, (int)(innerW / (72 * Widen))), rowsFit = Math.Max(1, (int)(innerH / rowH));
             int cap = perRow * rowsFit;
             bool more = list.Count > cap;
             foreach (var p in list.Take(more ? cap - 1 : list.Count)) wrap.Children.Add(BigItem(p));
@@ -457,7 +471,8 @@ namespace OCA
 
         UIElement BigItem(string path)
         {
-            var cell = new StackPanel { Width = 66, Margin = new Thickness(0, 5, 0, 3) };
+            double k = Widen;
+            var cell = new StackPanel { Width = Math.Round(66 * k), Margin = new Thickness(0, 5, 0, 3) };
             var icon = Icons.Get(path, 48);
             var holder = new Border { Width = 34, Height = 34, HorizontalAlignment = HorizontalAlignment.Center };
             holder.Child = icon != null ? (UIElement)Ui.Img(icon, 30) : Ui.G("", 22, Ui.Ink2);
@@ -466,10 +481,10 @@ namespace OCA
             var t = SeeThrough ? Ui.DesktopLabel(name) : Ui.T(name, 10.5, FontWeights.Normal, Ui.Ink);
             t.TextWrapping = TextWrapping.NoWrap;
             t.HorizontalAlignment = HorizontalAlignment.Center; t.TextAlignment = TextAlignment.Center;
-            t.Margin = new Thickness(2, 4, 2, 0); t.MaxWidth = 64; t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.Margin = new Thickness(2, 4, 2, 0); t.MaxWidth = Math.Round(64 * k); t.TextTrimming = TextTrimming.CharacterEllipsis;
             cell.Children.Add(t);
             var b = Ui.Button(cell, 10, null);
-            b.Width = 70; b.Margin = new Thickness(1);
+            b.Width = Math.Round(70 * k); b.Margin = new Thickness(1);
             b.ToolTip = name;
             Point start = new Point();
             bool pressed = false;
@@ -526,6 +541,17 @@ namespace OCA
             }
             catch { return new List<string>(); }
         }
+
+        public void Restyle()
+        {
+            if (label != null) label.MaxHeight = Ui.LabelMaxHeight();
+            sig = null;
+            Refresh();
+            if (Panel != null) Panel.Fill();
+        }
+
+        // Büyük metinde öğe hücreleri biraz genişler (adlar daha az kısalır)
+        public static double Widen { get { return 1 + Math.Max(0, Ui.TextScale - 1) * 0.6; } }
 
         public void Refresh()
         {
@@ -683,13 +709,50 @@ namespace OCA
             W.Activate();
             N.ForceForeground(W.Handle);
             if (rename) { title.Focus(); title.SelectAll(); }
+            Current = this;
+            shownAt = DateTime.Now;
         }
+
+        // Açık grup paneli: dışarıya (masaüstü, başka pencere, dock, üst bar) tıklanınca kapanır. Panel odağı alamadığında
+        // (Windows ön plan kilidi) "odak kaybı" hiç gelmediği için yalnızca ona güvenilemiyordu; fare tuşu da izlenir.
+        public static GroupPanel Current;
+        static bool wasDown;
+        DateTime shownAt;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+
+        public static void ClickWatch()
+        {
+            var p = Current;
+            if (p == null || p.closed) { wasDown = false; return; }
+            bool down = (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0 || (GetAsyncKeyState(0x04) & 0x8000) != 0;
+            if (down && !wasDown && !p.dragging && (DateTime.Now - p.shownAt).TotalMilliseconds > 250)
+            {
+                POINT c; N.GetCursorPos(out c);
+                IntPtr h = N.WindowFromPoint(c), root = h == IntPtr.Zero ? IntPtr.Zero : N.GetAncestor(h, 2);
+                if (root == IntPtr.Zero) root = h;
+                // Panelin kendisi, kendi grup kutusu (orası aç/kapa yapar) ve panelden açılan menüler hariç
+                bool keep = root == p.W.Handle || root == p.tile.Win.Handle || IsOurMenu(root);
+                if (!keep) p.Close();
+            }
+            wasDown = down;
+        }
+
+        static bool IsOurMenu(IntPtr h)
+        {
+            if (h == IntPtr.Zero || N.PidOf(h) != N.GetCurrentProcessId()) return false;
+            var src = System.Windows.Interop.HwndSource.FromHwnd(h);
+            return src != null && src.RootVisual is PopMenu;
+        }
+
+        public void CloseNow() { Close(); }
 
         void Close()
         {
             if (closed) return;
             Commit();
             closed = true;
+            if (Current == this) Current = null;
+            tile.PanelClosedAt = DateTime.Now;
             tile.Panel = null;
             W.Close();
             tile.Refresh();
@@ -712,7 +775,8 @@ namespace OCA
 
         UIElement Item(string path)
         {
-            var cell = new StackPanel { Width = 78, Margin = new Thickness(0, 8, 0, 6) };
+            double k = GroupTile.Widen;
+            var cell = new StackPanel { Width = Math.Round(78 * k), Margin = new Thickness(0, 8, 0, 6) };
             var icon = Icons.Get(path, 48);
             var holder = new Border { Width = 40, Height = 40, HorizontalAlignment = HorizontalAlignment.Center };
             holder.Child = icon != null ? (UIElement)Ui.Img(icon, 36) : Ui.G("", 24, Ui.Ink2);
@@ -720,19 +784,23 @@ namespace OCA
             string name = Directory.Exists(path) || !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(path) : System.IO.Path.GetFileNameWithoutExtension(path);
             var t = Ui.T(name, 11, FontWeights.Normal, Ui.Ink);
             t.HorizontalAlignment = HorizontalAlignment.Center; t.TextAlignment = TextAlignment.Center;
-            t.Margin = new Thickness(3, 6, 3, 0); t.MaxWidth = 74;
+            t.Margin = new Thickness(3, 6, 3, 0); t.MaxWidth = Math.Round(74 * k);
             cell.Children.Add(t);
             var b = Ui.Button(cell, 12, null);
             b.Margin = new Thickness(2);
             b.ToolTip = name;
             Point start = new Point();
             bool pressed = false;
-            b.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            // Tek tık: aç (masaüstündeki gibi çift tık gerekmez) · sürükle: gruptan çıkar · sağ tık: menü
+            b.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { pressed = true; start = e.GetPosition(W); };
+            b.PreviewMouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
             {
-                if (e.ClickCount == 2) { Close(); Shell.Open(path); e.Handled = true; return; }
-                pressed = true; start = e.GetPosition(W);
+                if (!pressed) return;   // sürükleme olduysa açma
+                pressed = false;
+                e.Handled = true;
+                Close();
+                Shell.Open(path);
             };
-            b.PreviewMouseLeftButtonUp += delegate { pressed = false; };
             b.PreviewMouseMove += delegate(object s, MouseEventArgs e)
             {
                 if (!pressed || e.LeftButton != MouseButtonState.Pressed) return;

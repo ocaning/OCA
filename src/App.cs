@@ -44,9 +44,14 @@ namespace OCA
         public static void Main(string[] args)
         {
             if (args.Length >= 3 && args[0] == "--shot") { Shots.Run(args[1], args[2]); return; }   // tanıtım görüntüleri (örnek verilerle)
-            bool created;
-            mutex = new Mutex(true, "Local\\OCAShell", out created);
-            if (!created) return;
+            // Tek kopya. "Yeniden başlat"ta eski kopya kapanırken yenisi açıldığından, --restart ile gelen kopya eskisinin
+            // bırakmasını bekler (önceden adlandırılmış kilit hâlâ var göründüğü için yeni kopya hemen kapanıyordu).
+            bool restart = Array.IndexOf(args, "--restart") >= 0;
+            mutex = new Mutex(false, "Local\\OCAShell");
+            bool owned;
+            try { owned = mutex.WaitOne(restart ? 20000 : 0); }
+            catch (AbandonedMutexException) { owned = true; }   // eski kopya kilidi bırakmadan çıktı: artık bizim
+            if (!owned) return;
             Directory.CreateDirectory(DataDir);
             Migrate();
             ListenForQuit();
@@ -117,6 +122,7 @@ namespace OCA
 
         static void Boot()
         {
+            Look.Load();   // metin boyutu vb. pencereler oluşturulmadan önce okunsun
             Groups = new Groups();
             Top = new TopBar();
             DockBar = new Dock();
@@ -126,14 +132,13 @@ namespace OCA
             Top.LeftR.Hold = () => TopSearch.IsOpen;
             Top.Show();
             DockBar.Show();
-            Look.Load();
             Updater.Load();
             Look.Apply();
             try { Groups.Load(); } catch (Exception e) { Log("Gruplar yuklenemedi: " + e.Message); }
             Widgets = new Widgets();
             try { Widgets.Load(); } catch (Exception e) { Log("Widget yuklenemedi: " + e.Message); }
             Media.Init();
-            TrayHost.Start();
+            StartTrayWhenExplorerReady();
             Taskbar.EnsureAutoHide();
             Taskbar.Enforce();
             Taskbar.Watch();
@@ -150,6 +155,25 @@ namespace OCA
             slow.Start();
             app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => Start.EnsureApps()));
             Log("Basladi");
+        }
+
+        // OCA oturum açılışında Gezgin'den önce başlayabilir. Bizim tepsi penceremiz de "Shell_TrayWnd" sınıfında olduğundan,
+        // Windows görev çubuğu oluşmadan açılmasın: Gezgin hazır olunca (en geç bir dakika) başlatılır.
+        static void StartTrayWhenExplorerReady()
+        {
+            if (TrayHost.ExplorerTray() != IntPtr.Zero) { TrayHost.Start(); return; }
+            Log("Gezgin henuz hazir degil: tepsi bekletiliyor");
+            int tries = 0;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            t.Tick += delegate
+            {
+                if (TrayHost.ExplorerTray() == IntPtr.Zero && ++tries < 120) return;
+                t.Stop();
+                TrayHost.Start();
+                Taskbar.EnsureAutoHide();
+                Taskbar.Enforce();
+            };
+            t.Start();
         }
 
         static void FastTick()
@@ -172,7 +196,8 @@ namespace OCA
                 // Sanal masaüstü değiştiyse widget'ları hemen göster/gizle (~0,1 sn içinde)
                 if ((DateTime.Now - lastDesk).TotalMilliseconds > 100) { lastDesk = DateTime.Now; if (Widgets != null) Widgets.DeskTick(); }
                 if (Widgets != null) Widgets.ClickWatch();   // öne getirilmiş video widget'ı: başka yere tıklanınca geri gönder
-                bool full = Wins.Fullscreen();
+                GroupPanel.ClickWatch();                      // açık grup paneli: dışarı tıklanınca kapan
+                bool full = Wins.Fullscreen(stableFg);
                 bool popup = PopupOver(c);
                 Top.LeftR.Tick(c, rects, full, popup);
                 Top.CenterR.Tick(c, rects, full, popup);
@@ -195,6 +220,7 @@ namespace OCA
                 Groups.KeepAtBottom();
                 if (Widgets != null) { Widgets.KeepAtBottom(); Widgets.Tick(); }
                 TrayHost.KeepOnTop();
+                KeepPinnedOnTop();
                 if (slowCount % 10 == 5) TrayHost.Purge();
                 if (slowCount % 5 == 0) Top.UpdateSystem();
                 if (slowCount % 5 == 2) WinAnim.Enforce();
@@ -206,6 +232,7 @@ namespace OCA
                     string c = File.ReadAllText(cmd).Trim();
                     File.Delete(cmd);
                     if (c == "baslat") Start.Toggle(false);
+                    if (c == "yeniden") { RestartSelf(); return; }   // "Kabuğu yeniden başlat" ile aynı yol
                     int sv;   // "saydam 70": tüm widget'ların saydamlığını kaydırıcıyla aynı yoldan değiştir
                     if (c.StartsWith("saydam ") && int.TryParse(c.Substring(7), out sv) && Widgets != null)
                         foreach (var wd in Widgets.Tiles) wd.SetTransparency(sv);
@@ -286,6 +313,20 @@ namespace OCA
                 if (h != IntPtr.Zero) N.SetWindowPos(h, N.HWND_TOPMOST, 0, 0, 0, 0, N.SWP_NOMOVE | N.SWP_NOSIZE | N.SWP_NOACTIVATE);
         }
 
+        // "Hep önde" adalar ve dock: başka bir en-üst pencere (oyun katmanı, video widget'ı, Windows paneli) araya girdiyse
+        // her saniye yeniden en üste al. Kendi menülerimiz / Başlat açıkken (ön planda bizim pencere varken) dokunma.
+        static void KeepPinnedOnTop()
+        {
+            if (Top == null || DockBar == null || WinAnim.Freezing) return;
+            if (!(Look.DockPinned || Look.ClockPinned)) return;
+            IntPtr fg = N.GetForegroundWindow();
+            if (fg != IntPtr.Zero && N.PidOf(fg) == OwnPid) return;
+            if (Look.DockPinned && DockBar.W.Handle != IntPtr.Zero)
+                N.SetWindowPos(DockBar.W.Handle, N.HWND_TOPMOST, 0, 0, 0, 0, N.SWP_NOMOVE | N.SWP_NOSIZE | N.SWP_NOACTIVATE);
+            if (Look.ClockPinned && Top.CenterW.Handle != IntPtr.Zero)
+                N.SetWindowPos(Top.CenterW.Handle, N.HWND_TOPMOST, 0, 0, 0, 0, N.SWP_NOMOVE | N.SWP_NOSIZE | N.SWP_NOACTIVATE);
+        }
+
         public static void Quit() { app.Shutdown(); }
 
         public static void RestartSelf()
@@ -293,10 +334,10 @@ namespace OCA
             try
             {
                 Cleanup();
+                System.Diagnostics.Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location, "--restart");
                 mutex.ReleaseMutex();
-                System.Diagnostics.Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location);
             }
-            catch { }
+            catch (Exception e) { Log("Yeniden baslatilamadi: " + e.Message); }
             Environment.Exit(0);
         }
 

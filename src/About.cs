@@ -19,14 +19,17 @@ namespace OCA
     {
         static string LinkPath { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "OCA.lnk"); } }
 
-        public static bool IsOn { get { return File.Exists(LinkPath); } }
+        // Oturum açılınca hemen başlatan görev (yoksa eski yöntem: Başlangıç klasöründe kısayol)
+        public static bool IsOn { get { return File.Exists(LinkPath) || LogonTask.Exists(); } }
 
         public static void Set(bool on)
         {
             try
             {
-                if (!on) { if (File.Exists(LinkPath)) File.Delete(LinkPath); return; }
+                if (!on) { LogonTask.Delete(); if (File.Exists(LinkPath)) File.Delete(LinkPath); return; }
                 string exe = Process.GetCurrentProcess().MainModule.FileName;
+                if (LogonTask.Create(exe)) { if (File.Exists(LinkPath)) File.Delete(LinkPath); return; }
+                App.Log("Oturum acilis gorevi olusturulamadi: Baslangic kisayolu kullaniliyor");
                 dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
                 dynamic l = sh.CreateShortcut(LinkPath);
                 l.TargetPath = exe;

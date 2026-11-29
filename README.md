@@ -43,7 +43,7 @@ What the installer does:
 | Program | `%LOCALAPPDATA%\Programs\OCA` (`OCA.exe`, `Uninstall.exe`) |
 | Your settings and widget data | `%LOCALAPPDATA%\OCA` |
 | Start menu shortcut | *OCA* |
-| Start with Windows | a shortcut in your Startup folder (optional) |
+| Start with Windows | a sign-in task in Task Scheduler named *OCA (your user name)*, so OCA starts right after sign-in (optional, no admin needed) |
 | Installed apps entry | *Settings → Apps → Installed apps → OCA* |
 
 **Requirements:** Windows 11 (Windows 10 mostly works) and .NET Framework 4.8, which is already part of Windows 10/11. Website and YouTube widgets use your default Chromium-based browser (Edge, Chrome, Brave…) or Microsoft Edge. Nothing else needs to be installed.
@@ -63,7 +63,7 @@ The top of the screen has three islands. They move out of the way when a window 
 The dock at the bottom holds your pinned apps. A dot shows that an app is running. Click to open or switch, and click the active app again to minimise it.
 
 - Right-click an app to pin it, unpin it, open a new window or close its windows.
-- Right-click an empty part of the dock for the main menu. It has new widgets, *New desktop group*, *Dock appearance*, *Task Manager*, *Windows Settings*, **About**, *Restart OCA* and *Quit OCA*.
+- Right-click an empty part of the dock for the main menu. It has new widgets, *New desktop group*, *Dock appearance*, *Text size*, *Task Manager*, *Windows Settings*, **About**, *Restart OCA* and *Quit OCA*.
 - **Dock appearance:** colour, transparency, size and *Keep the dock on top*. When kept on top, the dock shrinks by 25% over windows and grows back as the mouse comes near.
 
 ### Start menu
@@ -94,7 +94,11 @@ Add a widget from the dock menu (right-click the dock). Every widget can be:
 
 ### Desktop groups
 
-Dock menu → *New desktop group*. Drag files from the desktop into a group. Groups can be renamed, coloured, made transparent and resized, and they snap into place. Right-click a group to open its folder or to ungroup it (the files go back to the desktop).
+Dock menu → *New desktop group*. Drag files from the desktop into a group. Click a group to open it, click a file or folder in it to open that item (one click), and click anywhere outside to close the group. Groups can be renamed, coloured, made transparent and resized, and they snap into place. Right-click a group to open its folder or to ungroup it (the files go back to the desktop).
+
+### Text size
+
+Dock menu → **Text size** makes OCA's text bigger or smaller (80–150%) without changing Windows' own scale setting. It applies to desktop groups, the top bar, the Start menu and menus right away.
 
 ### About, start with Windows and updates
 
@@ -121,7 +125,7 @@ Choose **one** of these:
 The uninstaller:
 
 1. closes OCA properly; the Windows taskbar and the settings OCA changed come back right away
-2. removes the program folder, the Start menu shortcut, the Start-with-Windows shortcut and the *Installed apps* entry
+2. removes the program folder, the Start menu shortcut, the Start-with-Windows task and the *Installed apps* entry
 3. keeps your settings and widget data in `%LOCALAPPDATA%\OCA`, unless you tick **Also delete my settings and widget data**
 
 Silent uninstall (for scripts): `"%LOCALAPPDATA%\Programs\OCA\Uninstall.exe" /uninstall /silent`
@@ -129,7 +133,7 @@ Silent uninstall (for scripts): `"%LOCALAPPDATA%\Programs\OCA\Uninstall.exe" /un
 **If something is left behind**, you can remove it by hand:
 
 - folders `%LOCALAPPDATA%\Programs\OCA` and `%LOCALAPPDATA%\OCA`
-- `OCA.lnk` in the Startup folder (Win+R → `shell:startup`)
+- the task *OCA (your user name)* in Task Scheduler (Win+R → `taskschd.msc`), or for version 1.0.0, `OCA.lnk` in the Startup folder (Win+R → `shell:startup`)
 - registry key `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\OCA`
 
 **If the Windows taskbar does not come back** (for example, OCA was ended from Task Manager instead of quitting normally), restart Explorer. Open Task Manager (Ctrl+Shift+Esc), right-click **Windows Explorer**, choose **Restart**, or sign out and sign in again.
@@ -191,7 +195,7 @@ Kurulumun yaptıkları:
 | Program | `%LOCALAPPDATA%\Programs\OCA` (`OCA.exe`, `Uninstall.exe`) |
 | Ayarlarınız ve widget verileriniz | `%LOCALAPPDATA%\OCA` |
 | Başlat menüsü kısayolu | *OCA* |
-| Windows açılınca başlat | Başlangıç klasöründe bir kısayol (isteğe bağlı) |
+| Windows açılınca başlat | Görev Zamanlayıcı'da *OCA (kullanıcı adınız)* adlı oturum açılış görevi; OCA oturum açılır açılmaz başlar (isteğe bağlı, yönetici izni gerekmez) |
 | Yüklü uygulamalar kaydı | *Ayarlar → Uygulamalar → Yüklü uygulamalar → OCA* |
 
 **Gereksinimler:** Windows 11 (Windows 10'da da büyük ölçüde çalışır) ve .NET Framework 4.8. .NET Framework 4.8 Windows 10/11'de zaten vardır. Web sitesi ve YouTube widget'ları Chromium tabanlı varsayılan tarayıcınızı (Edge, Chrome, Brave…) ya da Microsoft Edge'i kullanır. Başka bir şey kurmanız gerekmez.
@@ -211,7 +215,7 @@ Ekranın üstünde üç ada vardır. Bir pencere üstlerini kapatınca kenara ç
 Alttaki dock'ta sabitlediğiniz uygulamalar durur; çalışan uygulamanın altında nokta görünür. Tıklayınca açılır ya da öne gelir; etkin uygulamaya yeniden tıklamak onu küçültür.
 
 - Bir uygulamaya sağ tıklayın: sabitle / kaldır, yeni pencere, pencereleri kapat.
-- Dock'un boş yerine sağ tıklayınca ana menü açılır. İçinde yeni widget'lar, *Yeni masaüstü grubu*, *Dock görünümü*, *Görev Yöneticisi*, *Windows Ayarları*, **Hakkında**, *Kabuğu yeniden başlat* ve *OCA'dan çık* var.
+- Dock'un boş yerine sağ tıklayınca ana menü açılır. İçinde yeni widget'lar, *Yeni masaüstü grubu*, *Dock görünümü*, *Metin boyutu*, *Görev Yöneticisi*, *Windows Ayarları*, **Hakkında**, *Kabuğu yeniden başlat* ve *OCA'dan çık* var.
 - **Dock görünümü:** renk, saydamlık, boyut ve *Dock hep önde kalsın*. Hep önde açıkken, dock'un üzerinde pencere varsa dock %25 küçülür; fare yaklaşınca büyür.
 
 #### Başlat menüsü
@@ -242,7 +246,11 @@ Widget'ı dock menüsünden ekleyin (dock'a sağ tık). Her widget:
 
 #### Masaüstü grupları
 
-Dock menüsü → *Yeni masaüstü grubu*. Masaüstündeki dosyaları gruba sürükleyin. Gruplar yeniden adlandırılabilir, renklendirilebilir, saydamlaştırılabilir, boyutlandırılabilir ve yerlerine hizalanır. Gruba sağ tıklayıp klasörünü açabilir ya da grubu dağıtabilirsiniz; dağıtınca dosyalar masaüstüne döner.
+Dock menüsü → *Yeni masaüstü grubu*. Masaüstündeki dosyaları gruba sürükleyin. Grubu açmak için üzerine tıklayın; içindeki dosya ya da klasör tek tıkla açılır; dışarıda herhangi bir yere tıklayınca grup kapanır. Gruplar yeniden adlandırılabilir, renklendirilebilir, saydamlaştırılabilir, boyutlandırılabilir ve yerlerine hizalanır. Gruba sağ tıklayıp klasörünü açabilir ya da grubu dağıtabilirsiniz; dağıtınca dosyalar masaüstüne döner.
+
+#### Metin boyutu
+
+Dock menüsü → **Metin boyutu**, OCA'nın yazılarını Windows'un ölçek ayarına dokunmadan büyütür ya da küçültür (%80–150). Masaüstü gruplarına, üst bara, Başlat'a ve menülere hemen uygulanır.
 
 #### Hakkında, Windows açılışında başlatma ve güncellemeler
 
@@ -269,7 +277,7 @@ OCA, Windows'un görüntü dilini izler: Windows Türkçe ise Türkçe, değilse
 Kaldırıcı:
 
 1. OCA'yı düzgünce kapatır; Windows görev çubuğu ve OCA'nın değiştirdiği ayarlar hemen geri gelir
-2. program klasörünü, Başlat menüsü kısayolunu, Windows açılışında başlatma kısayolunu ve *Yüklü uygulamalar* kaydını siler
+2. program klasörünü, Başlat menüsü kısayolunu, Windows açılışında başlatma görevini ve *Yüklü uygulamalar* kaydını siler
 3. `%LOCALAPPDATA%\OCA` içindeki ayarlarınızı ve widget verilerinizi korur; **Ayarlarımı ve widget verilerimi de sil**'i işaretlerseniz onlar da silinir
 
 Sessiz kaldırma (betikler için): `"%LOCALAPPDATA%\Programs\OCA\Uninstall.exe" /uninstall /silent`
@@ -277,7 +285,7 @@ Sessiz kaldırma (betikler için): `"%LOCALAPPDATA%\Programs\OCA\Uninstall.exe" 
 **Geride bir şey kalırsa** elle silebilirsiniz:
 
 - `%LOCALAPPDATA%\Programs\OCA` ve `%LOCALAPPDATA%\OCA` klasörleri
-- Başlangıç klasöründeki `OCA.lnk` (Win+R → `shell:startup`)
+- Görev Zamanlayıcı'daki *OCA (kullanıcı adınız)* görevi (Win+R → `taskschd.msc`); 1.0.0 sürümünde ise Başlangıç klasöründeki `OCA.lnk` (Win+R → `shell:startup`)
 - kayıt defteri anahtarı `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\OCA`
 
 **Windows görev çubuğu geri gelmezse** Gezgin'i yeniden başlatın. Bu, örneğin OCA'dan normal çıkmak yerine Görev Yöneticisi'nden sonlandırıldığında olabilir. Görev Yöneticisi'ni açın (Ctrl+Shift+Esc), **Windows Gezgini**'ne sağ tıklayıp **Yeniden başlat**'ı seçin. Bu da olmazsa oturumu kapatıp yeniden açın.

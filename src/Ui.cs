@@ -25,6 +25,42 @@ namespace OCA
         public static readonly FontFamily Display = new FontFamily("Segoe UI Variable Display, Segoe UI");
         public static readonly FontFamily Glyphs = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
 
+        // Ekran ölçeği: bir WPF birimi (DIP) kaç fiziksel piksel? (%100'de 1, %150 ölçekli dizüstünde 1,5)
+        // GetCursorPos / GetWindowRect fiziksel piksel verir; pencere Left/Top ise DIP'tir.
+        public static double Scale { get { return Math.Max(0.5, N.GetSystemMetrics(0) / SystemParameters.PrimaryScreenWidth); } }
+
+        // Metin boyutu ayarı (Windows'tan bağımsız): OCA'nın çizdiği yazılar bu oranla büyür/küçülür, açık pencerelerde de
+        // anında. Büyük gösterge yazıları (saat, sıcaklık gibi 18 pt üstü) sabit kalır ki widget düzenleri bozulmasın.
+        public static double TextScale = 1.0;
+        static readonly List<KeyValuePair<WeakReference, double>> sized = new List<KeyValuePair<WeakReference, double>>();
+        static int sizedAdds;
+
+        static double Track(TextBlock t, double size)
+        {
+            if (size > 18) return size;
+            sized.Add(new KeyValuePair<WeakReference, double>(new WeakReference(t), size));
+            if (++sizedAdds >= 3000) { sizedAdds = 0; sized.RemoveAll(p => !p.Key.IsAlive); }
+            return size * TextScale;
+        }
+
+        public static void SetTextScale(double s)
+        {
+            TextScale = s;
+            sized.RemoveAll(p => !p.Key.IsAlive);
+            foreach (var p in sized)
+            {
+                var t = p.Key.Target as TextBlock;
+                if (t != null) t.FontSize = p.Value * s;
+            }
+        }
+
+        // Masaüstü yazısının en fazla yüksekliği: normalde iki satır, büyük metinde tek satır (kutuya sığsın)
+        public static double LabelMaxHeight()
+        {
+            double fs = SystemFonts.IconFontSize * TextScale;
+            return Math.Ceiling(fs * 1.34 * (TextScale > 1.2 ? 1 : 2)) + 1;
+        }
+
         public static SolidColorBrush B(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
         public static SolidColorBrush B(byte a, Color c) { return B(Color.FromArgb(a, c.R, c.G, c.B)); }
         public static SolidColorBrush White(byte a) { return B(Color.FromArgb(a, 255, 255, 255)); }
@@ -59,13 +95,13 @@ namespace OCA
             var t = new TextBlock();
             t.Text = s;
             t.FontFamily = SystemFonts.IconFontFamily;
-            t.FontSize = SystemFonts.IconFontSize;
+            t.FontSize = Track(t, SystemFonts.IconFontSize);
             t.FontWeight = SystemFonts.IconFontWeight;
             t.FontStyle = SystemFonts.IconFontStyle;
             t.Foreground = Brushes.White;
             t.TextWrapping = TextWrapping.Wrap;
             t.TextTrimming = TextTrimming.CharacterEllipsis;
-            t.MaxHeight = Math.Ceiling(SystemFonts.IconFontSize * 1.34 * 2) + 1;
+            t.MaxHeight = LabelMaxHeight();
             t.Effect = new DropShadowEffect { Color = Colors.Black, ShadowDepth = 1, Direction = 315, BlurRadius = 3, Opacity = 0.9 };
             return t;
         }
@@ -76,7 +112,7 @@ namespace OCA
             var t = new TextBlock();
             t.Text = s;
             t.FontFamily = Text;
-            t.FontSize = size;
+            t.FontSize = Track(t, size);
             t.FontWeight = w;
             t.Foreground = B(c);
             t.VerticalAlignment = VerticalAlignment.Center;
@@ -92,7 +128,7 @@ namespace OCA
             var t = new TextBlock();
             t.Text = s;
             t.FontFamily = Text;
-            t.FontSize = size;
+            t.FontSize = Track(t, size);
             t.FontWeight = w;
             t.Foreground = Brushes.White;
             t.VerticalAlignment = VerticalAlignment.Center;
@@ -251,13 +287,16 @@ namespace OCA
         public void ShowAtCursor(bool above)
         {
             POINT p; N.GetCursorPos(out p);
+            // İmleç fiziksel pikselde, pencere konumu DIP'te: ölçekli ekranda (%125, %150) çevirmeden açınca menü
+            // imlecin çok sağında / ekranın en sağında açılıyordu
+            double s = Ui.Scale, px = p.X / s, py = p.Y / s;
             Left = -9999; Top = -9999;
             Show();
             UpdateLayout();
             double w = ActualWidth, h = ActualHeight;
             double sw = SystemParameters.PrimaryScreenWidth, sh = SystemParameters.PrimaryScreenHeight;
-            double x = Math.Min(Math.Max(0, p.X - 12), sw - w);
-            double y = above ? p.Y - h + 12 : p.Y - 12;
+            double x = Math.Min(Math.Max(0, px - 12), sw - w);
+            double y = above ? py - h + 12 : py - 12;
             y = Math.Min(Math.Max(0, y), sh - h);
             Left = x; Top = y;
             Activate();

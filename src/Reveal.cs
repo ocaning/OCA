@@ -45,16 +45,19 @@ namespace OCA
             double l = Win.Left + Inset, r = Win.Left + Win.ActualWidth - Inset;
             double panelTop = HomeTop + Inset, panelBottom = HomeTop + Win.ActualHeight - Inset;
             var now = DateTime.Now;
+            // İmleç ve pencere sınırları fiziksel pikselde, adalar DIP'te: ölçekli ekranda (%125, %150) karşılaştırmadan
+            // önce aynı birime çevir (yoksa "üzerinde pencere var mı / fare yakında mı" kararları kayıyordu)
+            double s = Ui.Scale, cx = c.X / s, cy = c.Y / s;
 
             // Panelin görünür alanı (biraz pay ile) bir uygulama penceresiyle kesişiyor mu?
             bool covered = false;
             double aT = atTop ? 0 : panelTop - 4, aB = atTop ? panelBottom + 4 : SystemParameters.PrimaryScreenHeight;
             foreach (var w in wins)
-                if (w.Left < r + 4 && l - 4 < w.Right && w.Top < aB && aT < w.Bottom) { covered = true; break; }
+                if (w.Left / s < r + 4 && l - 4 < w.Right / s && w.Top / s < aB && aT < w.Bottom / s) { covered = true; break; }
 
-            bool inX = c.X >= l - XMargin && c.X <= r + XMargin;
-            bool inside = inX && (atTop ? c.Y <= panelBottom + 6 : c.Y >= panelTop - 6);
-            int sh = (int)SystemParameters.PrimaryScreenHeight;
+            bool inX = cx >= l - XMargin && cx <= r + XMargin;
+            bool inside = inX && (atTop ? cy <= panelBottom + 6 : cy >= panelTop - 6);
+            int sh = N.GetSystemMetrics(1);   // ekran kenarı fiziksel pikselde
             bool atEdge = inX && (atTop ? c.Y <= 1 : c.Y >= sh - 2);
             if (atEdge) { if (edgeSince == null) edgeSince = now; } else edgeSince = null;
             Covered = covered; Inside = inside;

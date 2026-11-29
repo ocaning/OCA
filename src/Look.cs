@@ -14,6 +14,7 @@ namespace OCA
         public static bool DockPinned, ClockPinned;
         public static string DockColor = "";     // widget/grup paletindeki anahtar ("" = beyaz)
         public static int DockSize = 100;        // yüzde (70–140)
+        public static int TextSize = 100;        // OCA yazı boyutu, yüzde (80–150), Windows ayarından bağımsız
 
         static string FilePath { get { return Path.Combine(App.DataDir, "gorunum.txt"); } }
 
@@ -33,9 +34,11 @@ namespace OCA
                     else if (k == "saat.onde") ClockPinned = v == "1";
                     else if (k == "dock.renk") DockColor = v;
                     else if (k == "dock.boyut" && int.TryParse(v, out n)) DockSize = Math.Max(70, Math.Min(140, n));
+                    else if (k == "metin.boyutu" && int.TryParse(v, out n)) TextSize = Math.Max(80, Math.Min(150, n));
                 }
             }
             catch (Exception e) { App.Log("Gorunum okunamadi: " + e.Message); }
+            Ui.TextScale = TextSize / 100.0;   // pencereler oluşturulmadan önce: yazılar baştan doğru boyda gelsin
         }
 
         public static void Save()
@@ -48,7 +51,8 @@ namespace OCA
                     "dock.onde=" + (DockPinned ? "1" : "0"),
                     "saat.onde=" + (ClockPinned ? "1" : "0"),
                     "dock.renk=" + (DockColor ?? ""),
-                    "dock.boyut=" + DockSize
+                    "dock.boyut=" + DockSize,
+                    "metin.boyutu=" + TextSize
                 });
             }
             catch { }
@@ -137,6 +141,32 @@ namespace OCA
             m.Custom(ctitle).Custom(row).Custom(head).Custom(slider).Custom(shead).Custom(sslider).Custom(note).Line()
              .Item(DockPinned ? Check : "", "Dock hep önde kalsın", delegate { DockPinned = !DockPinned; Save(); Apply(); })
              .Item(ClockPinned ? Check : "", "Saat adası hep önde kalsın", delegate { ClockPinned = !ClockPinned; Save(); Apply(); })
+             .ShowAtCursor(true);
+        }
+
+        // OCA metin boyutu (dock menüsünden): kaydırınca açık pencerelerdeki yazılar hemen büyür/küçülür
+        public static void TextSizeMenu()
+        {
+            var m = new PopMenu();
+            var head = new System.Windows.Controls.DockPanel { Margin = new Thickness(10, 8, 10, 0), Width = 200 };
+            var val = Ui.T(TextSize + "%", 11, FontWeights.Normal, Ui.Muted);
+            System.Windows.Controls.DockPanel.SetDock(val, System.Windows.Controls.Dock.Right);
+            head.Children.Add(val);
+            head.Children.Add(Ui.T("Metin boyutu", 11.5, FontWeights.SemiBold, Ui.Muted));
+            var slider = new Slider { Minimum = 80, Maximum = 150, Value = TextSize, Width = 200, Margin = new Thickness(10, 4, 10, 6), IsSnapToTickEnabled = true, TickFrequency = 10, Foreground = Ui.B(Ui.Accent) };
+            var note = Ui.T("Masaüstü grupları, üst bar, Başlat ve menüler. Windows'un ölçek ayarını değiştirmez.", 10, FontWeights.Normal, Ui.Muted);
+            note.TextWrapping = TextWrapping.Wrap; note.MaxWidth = 200; note.Margin = new Thickness(10, 0, 10, 6);
+            int before = TextSize;
+            slider.ValueChanged += delegate
+            {
+                TextSize = (int)slider.Value;
+                val.Text = TextSize + "%";
+                Ui.SetTextScale(TextSize / 100.0);
+            };
+            slider.PreviewMouseUp += delegate { Save(); if (App.Groups != null) App.Groups.Restyle(); };
+            m.Closed += delegate { Save(); if (TextSize != before && App.Groups != null) App.Groups.Restyle(); };
+            m.Custom(head).Custom(slider).Custom(note)
+             .Item("", "Varsayılana dön (%100)", delegate { TextSize = 100; Ui.SetTextScale(1.0); Save(); if (App.Groups != null) App.Groups.Restyle(); })
              .ShowAtCursor(true);
         }
 

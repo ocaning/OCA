@@ -85,10 +85,12 @@ namespace OCA
             return r;
         }
 
-        public static bool Fullscreen()
+        // fg: son GERÇEK ön plan uygulaması (App.StableForeground). Ekran boyunda başlıksız sistem pencereleri (dokunmatik
+        // klavye/emoji paneli TextInputHost, Windows panelleri) bir an öne geçince "tam ekran" sanılıp sabit adalar
+        // gizleniyordu; bunlar geçici sayılıp yok sayılır.
+        public static bool Fullscreen(IntPtr fg)
         {
-            IntPtr fg = N.GetForegroundWindow();
-            if (fg == IntPtr.Zero || N.IsIconic(fg)) return false;
+            if (fg == IntPtr.Zero || !N.IsWindow(fg) || N.IsIconic(fg)) return false;
             string cls = N.ClassOf(fg);
             if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd") return false;
             if (N.PidOf(fg) == OwnPid) return false;
@@ -99,8 +101,13 @@ namespace OCA
             if ((style & 0x00C00000L) == 0x00C00000L) return false;
             RECT r; N.GetWindowRect(fg, out r);
             int sw = N.GetSystemMetrics(0), sh = N.GetSystemMetrics(1);
-            return r.Left <= 0 && r.Top <= 0 && r.Right >= sw && r.Bottom >= sh;
+            bool full = r.Left <= 0 && r.Top <= 0 && r.Right >= sw && r.Bottom >= sh;
+            // Teşhis: sabit adaları hangi pencere "tam ekran" diye gizletiyor? (her pencere için bir kez)
+            if (full && (Look.DockPinned || Look.ClockPinned) && loggedFull.Add(fg))
+                App.Log("Tam ekran sayildi: " + N.ClassOf(fg) + " / " + System.IO.Path.GetFileName(N.ExeOf(N.PidOf(fg)) ?? "") + " zoomed=" + N.IsZoomed(fg));
+            return full;
         }
+        static readonly HashSet<IntPtr> loggedFull = new HashSet<IntPtr>();
 
         public static void Toggle(AppWin w, bool isActive)
         {

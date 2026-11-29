@@ -197,6 +197,7 @@ namespace OCA
                 if ((DateTime.Now - lastDesk).TotalMilliseconds > 100) { lastDesk = DateTime.Now; if (Widgets != null) Widgets.DeskTick(); }
                 if (Widgets != null) Widgets.ClickWatch();   // öne getirilmiş video widget'ı: başka yere tıklanınca geri gönder
                 GroupPanel.ClickWatch();                      // açık grup paneli: dışarı tıklanınca kapan
+                TrayHost.EnsureFirst();                       // tepsi iletileri hep bize gelsin (Windows tepsisi önümüze geçmesin)
                 bool full = Wins.Fullscreen(stableFg);
                 bool popup = PopupOver(c);
                 Top.LeftR.Tick(c, rects, full, popup);
@@ -222,6 +223,8 @@ namespace OCA
                 TrayHost.KeepOnTop();
                 KeepPinnedOnTop();
                 if (slowCount % 10 == 5) TrayHost.Purge();
+                TrayHost.Heal();
+                if (slowCount % 30 == 15) TrayHost.SaveIfChanged();
                 if (slowCount % 5 == 0) Top.UpdateSystem();
                 if (slowCount % 5 == 2) WinAnim.Enforce();
                 if (slowCount % 60 == 30) Updater.Tick();   // açılıştan bir dakika sonra ve günde bir: otomatik güncelleme

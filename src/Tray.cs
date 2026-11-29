@@ -4,7 +4,9 @@
 // Windows'un kendi görev çubuğuna aynen iletiyoruz (hiçbir şey bozulmasın diye).
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -83,10 +85,16 @@ namespace OCA
                 if (hwnd == IntPtr.Zero) { App.Log("Tepsi penceresi acilamadi"); return; }
                 taskbarCreated = RegisterWindowMessage("TaskbarCreated");
                 KeepOnTop();
+                LoadIcons();   // OCA yeniden başladıysa (güncelleme vb.) hâlâ çalışan uygulamaların simgeleri kaybolmasın
                 // Uygulamalar simgelerini yeniden eklesin (artık önce bize gelecek)
-                SendNotifyMessage(new IntPtr(0xFFFF), taskbarCreated, IntPtr.Zero, IntPtr.Zero);
+                Rebroadcast();
                 App.Log("Tepsi baslatildi");
-                var count = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+                // OCA yeniden başlarken eski kopyanın kapanış duyurusuna geç yanıt veren uygulamalar (ör. .NET / Go tabanlı
+                // tepsi uygulamaları) simgelerini o arada Windows tepsisine ekleyebiliyor: ortalık durulunca bir tur daha iste
+                var again = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                again.Tick += delegate { again.Stop(); Rebroadcast(); };
+                again.Start();
+                var count = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };
                 count.Tick += delegate
                 {
                     count.Stop();
@@ -102,8 +110,19 @@ namespace OCA
         public static void Rebroadcast()
         {
             if (hwnd == IntPtr.Zero) return;
+            lastBroadcast = DateTime.Now;
             KeepOnTop();
-            SendNotifyMessage(new IntPtr(0xFFFF), taskbarCreated, IntPtr.Zero, IntPtr.Zero);
+            // Herkese (HWND_BROADCAST) değil: Windows görev çubuğu pencereleri hariç tüm üst düzey pencerelere. Görev çubuğu bu
+            // duyuruyu alınca kendini yeniden gösterip bir an bizim önümüze geçiyordu; uygulamalar simgesini önce silip (bize)
+            // sonra yeniden eklediği (ona) için simgeler bizde kayboluyordu.
+            var targets = new List<IntPtr>();
+            N.EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                string c = N.ClassOf(h);
+                if (c != "Shell_TrayWnd" && c != "Shell_SecondaryTrayWnd") targets.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            foreach (var h in targets) SendNotifyMessage(h, taskbarCreated, IntPtr.Zero, IntPtr.Zero);
         }
 
         public static void KeepOnTop()
@@ -112,12 +131,126 @@ namespace OCA
                 N.SetWindowPos(hwnd, N.HWND_TOPMOST, 0, 0, 0, 0, N.SWP_NOMOVE | N.SWP_NOSIZE | N.SWP_NOACTIVATE);
         }
 
+        // Uygulamaların simge iletileri, z sırasında İLK bulunan Shell_TrayWnd'ye gider. Windows görev çubuğu odak alınca
+        // (ör. pencere küçültülünce) ya da görününce bizimkinin önüne geçiyor; o kısa anda gelen ekle/sil iletileri yalnızca
+        // Windows'un (görünmez) tepsisine gidip bizde simge eksiliyordu. Sıra her karede denetlenir, bozulunca hemen düzeltilir.
+        static DateTime suspectAt = DateTime.MinValue, lastHeal = DateTime.MinValue, lastBroadcast = DateTime.MinValue;
+        static int notFirst;
+
+        public static void EnsureFirst()
+        {
+            if (hwnd == IntPtr.Zero) return;
+            if (N.FindWindow("Shell_TrayWnd", null) == hwnd) return;
+            KeepOnTop();
+            Suspect("sira");
+        }
+
+        public static void Suspect(string why)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            // Kendi duyurumuzdan hemen sonra Windows görev çubuğunun kendini göstermesi beklenen bir şey: bunu yeni bir kayıp
+            // sayıp yeniden duyurmak sonsuz döngü olurdu (duyuru → görev çubuğu görünür → duyuru …)
+            if ((DateTime.Now - lastBroadcast).TotalSeconds < 8) return;
+            suspectAt = DateTime.Now;
+            if (++notFirst <= 5) App.Log("Tepsi: Windows tepsisi one gecti (" + why + ")");
+        }
+
+        // Önümüze geçildiği anda kaçmış olabilecek simgeler: birkaç saniye sonra uygulamalardan
+        // simgelerini yeniden göndermelerini iste (en fazla 10 dakikada bir)
+        public static void Heal()
+        {
+            if (hwnd == IntPtr.Zero || suspectAt == DateTime.MinValue) return;
+            var now = DateTime.Now;
+            if ((now - suspectAt).TotalSeconds < 3 || (now - lastHeal).TotalMinutes < 10) return;
+            suspectAt = DateTime.MinValue; lastHeal = now;
+            App.Log("Tepsi: simgeler yeniden istendi (" + Icons.Count + " simge)");
+            Rebroadcast();
+        }
+
+        // ---- Simge listesini sakla: OCA kapanıp açılınca (yeniden başlatma, güncelleme) TaskbarCreated'a yanıt vermeyen
+        // uygulamaların simgeleri de geri gelsin. Yalnızca hâlâ açık olan aynı uygulama penceresine ait kayıtlar alınır.
+        static string StoreFile { get { return Path.Combine(App.DataDir, "tepsi.txt"); } }
+        static bool dirty;
+        static int logged;
+
+        public static void SaveIfChanged() { if (dirty) SaveIcons(); }
+
+        static void SaveIcons()
+        {
+            try
+            {
+                var lines = new List<string>();
+                foreach (var i in Icons)
+                {
+                    if (!N.IsWindow(i.Hwnd)) continue;
+                    string png = "";
+                    var bs = i.Image as BitmapSource;
+                    if (bs != null)
+                    {
+                        var enc = new PngBitmapEncoder();
+                        enc.Frames.Add(BitmapFrame.Create(bs));
+                        using (var ms = new MemoryStream()) { enc.Save(ms); png = Convert.ToBase64String(ms.ToArray()); }
+                    }
+                    lines.Add(string.Join("|", new[] {
+                        i.Hwnd.ToInt64().ToString(), i.Id.ToString(), i.CallbackMsg.ToString(), i.Version.ToString(), i.Flags.ToString(),
+                        i.HasGuid ? i.Guid.ToString("N") : "", i.Hidden ? "1" : "0", i.Pid.ToString(),
+                        Convert.ToBase64String(Encoding.UTF8.GetBytes(i.Tip ?? "")), png }));
+                }
+                File.WriteAllLines(StoreFile, lines.ToArray());
+                dirty = false;
+            }
+            catch (Exception e) { App.Log("Tepsi kaydedilemedi: " + e.Message); }
+        }
+
+        static void LoadIcons()
+        {
+            try
+            {
+                if (!File.Exists(StoreFile)) return;
+                int n = 0;
+                foreach (var line in File.ReadAllLines(StoreFile))
+                {
+                    var p = line.Split('|');
+                    if (p.Length < 10) continue;
+                    var h = new IntPtr(long.Parse(p[0]));
+                    uint pid = uint.Parse(p[7]);
+                    if (!N.IsWindow(h) || N.PidOf(h) != pid) continue;   // uygulama kapanmış ya da pencere artık başkasının
+                    var i = new TrayIcon
+                    {
+                        Hwnd = h, Id = uint.Parse(p[1]), CallbackMsg = uint.Parse(p[2]), Version = uint.Parse(p[3]), Flags = uint.Parse(p[4]),
+                        HasGuid = p[5].Length > 0, Hidden = p[6] == "1", Pid = pid, Tip = Encoding.UTF8.GetString(Convert.FromBase64String(p[8]))
+                    };
+                    if (i.HasGuid) i.Guid = new Guid(p[5]);
+                    if (p[9].Length > 0)
+                    {
+                        var img = BitmapFrame.Create(new MemoryStream(Convert.FromBase64String(p[9])), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                        img.Freeze();
+                        i.Image = img;
+                    }
+                    bool have = Icons.Any(x => i.HasGuid ? (x.HasGuid && x.Guid == i.Guid) : (!x.HasGuid && x.Hwnd == i.Hwnd && x.Id == i.Id));
+                    if (!have) { Icons.Add(i); n++; }
+                }
+                if (n > 0) App.Log("Tepsi: onceki oturumdan " + n + " simge geri yuklendi");
+            }
+            catch (Exception e) { App.Log("Tepsi okunamadi: " + e.Message); }
+        }
+
+        static void Note(string what, TrayIcon i)
+        {
+            dirty = true;
+            if (++logged > 60) return;
+            string exe = "";
+            try { exe = Path.GetFileName(N.ExeOf(i.Pid) ?? ""); } catch { }
+            App.Log("Tepsi simgesi " + what + ": " + exe);
+        }
+
         public static void Stop()
         {
             if (hwnd == IntPtr.Zero) return;
+            SaveIcons();
             DestroyWindow(hwnd);
             hwnd = IntPtr.Zero;
-            // Simgeler Windows'un kendi tepsisine dönsün
+            // Simgeler Windows'un kendi tepsisine dönsün (artık tek Shell_TrayWnd o; herkese duyurulur)
             SendNotifyMessage(new IntPtr(0xFFFF), taskbarCreated, IntPtr.Zero, IntPtr.Zero);
         }
 
@@ -127,6 +260,9 @@ namespace OCA
             {
                 messages++;
                 IntPtr result = Forward(m, w, l);
+                // Windows tepsisi simge iletisini işlerken (otomatik gizli görev çubuğu bildirim için) kendini gösterip önümüze
+                // geçebiliyor; uygulamanın hemen ardından göndereceği ileti de bize gelsin diye hemen yeniden öne çık
+                KeepOnTop();
                 try
                 {
                     var cds = (COPYDATASTRUCT)Marshal.PtrToStructure(l, typeof(COPYDATASTRUCT));
@@ -187,7 +323,9 @@ namespace OCA
                         if (msg == 1 && !useGuid && Icons.All(i => i.Hwnd != hWnd)) { }
                         icon = new TrayIcon { Hwnd = hWnd, Id = uid, Guid = guid, HasGuid = useGuid, Pid = N.PidOf(hWnd) };
                         Icons.Add(icon);
+                        Note("eklendi", icon);
                     }
+                    dirty = true;
                     if (hWnd != IntPtr.Zero) icon.Hwnd = hWnd;
                     if ((flags & 0x1) != 0) icon.CallbackMsg = cb;
                     if ((flags & 0x4) != 0) icon.Tip = tip;
@@ -205,7 +343,11 @@ namespace OCA
                     icon.Flags = flags;
                     break;
                 case 2: // NIM_DELETE
-                    if (icon != null) Icons.Remove(icon);
+                    // Simgeleri yeniden iste duyurusundan hemen sonra gelen silme, "sil + yeniden ekle" yenilemesinin ilk yarısı:
+                    // yeniden ekleme bazen bize ulaşmıyor (Windows tepsisine gidiyor), simge bizde kaybolmasın. Uygulama gerçekten
+                    // kapanırsa penceresi gidince temizlenir.
+                    if (icon != null && (DateTime.Now - lastBroadcast).TotalSeconds < 12) { Note("silme yok sayildi (yenileme)", icon); return true; }
+                    if (icon != null) { Icons.Remove(icon); Note("kaldirildi", icon); }
                     break;
                 case 4: // NIM_SETVERSION
                     if (icon != null) icon.Version = version;
@@ -251,8 +393,9 @@ namespace OCA
 
         public static void Purge()
         {
-            int n = Icons.RemoveAll(i => !N.IsWindow(i.Hwnd));
-            if (n > 0 && Changed != null) Changed();
+            var gone = Icons.Where(x => !N.IsWindow(x.Hwnd)).ToList();
+            foreach (var i in gone) { Icons.Remove(i); Note("temizlendi (uygulama kapandi)", i); }
+            if (gone.Count > 0 && Changed != null) Changed();
         }
 
         // Simgeye tıklandı: uygulamanın kendi iletisini gönder (Windows tepsisinin yaptığı gibi)

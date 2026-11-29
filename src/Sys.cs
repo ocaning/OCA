@@ -79,6 +79,7 @@ namespace OCA
             if (cls == "tooltips_class32" || cls == "Xaml_WindowedPopupClass") { HidePopup(hwnd); return; }
             if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") return;
             Blank(hwnd);
+            if (cls == "Shell_TrayWnd") { TrayHost.KeepOnTop(); TrayHost.Suspect("gorundu"); }   // gösterilirken önümüze geçmiş olabilir
             flashes++;
             if (flashes <= 3) App.Log("Gorev cubugu gosterildi (gorunmez bolgeli)");
         }
@@ -112,6 +113,8 @@ namespace OCA
             if (hwnd == IntPtr.Zero || DateTime.Now < unblankUntil || hwnd == TrayHost.Own) return;
             string cls = N.ClassOf(hwnd);
             if (cls != "Shell_TrayWnd" && cls != "Shell_SecondaryTrayWnd") return;
+            // Odak alan pencere z sırasında en üste çıkar: bizim tepsi penceremizi hemen yeniden öne al
+            if (cls == "Shell_TrayWnd") { TrayHost.KeepOnTop(); TrayHost.Suspect("odak"); }
             App.OnUi(delegate
             {
                 if (DateTime.Now < unblankUntil || N.GetForegroundWindow() != hwnd) return;

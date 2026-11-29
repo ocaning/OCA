@@ -235,7 +235,7 @@ Widget'ı dock menüsünden ekleyin (dock'a sağ tık). Her widget:
 | Widget | Nasıl kullanılır |
 |---|---|
 | **Takvim** | Ayları ‹ › ya da fare tekerleğiyle gezin; *Bugün* geri getirir. Bir güne çift tıklayıp o güne not yazın; notlu günlerde nokta görünür. |
-| **Hava durumu** | Open-Meteo'dan gerçek tahmin. ⚙'e tıklayıp şehir yazın (ör. "zon" → Zonguldak); seçim hatırlanır. Genişletince 5 günlük tahmin görünür. |
+| **Hava durumu** | Open-Meteo'dan gerçek tahmin. ⚙'e tıklayıp şehir yazın (ör. "ank" → Ankara); seçim hatırlanır. Genişletince 5 günlük tahmin görünür. |
 | **Not** | Yazıya tıklayıp yerinde düzenleyin. Dışarı tıklamak ya da Ctrl+Enter kaydeder, Esc vazgeçer. |
 | **Web sitesi** | Herhangi bir web sayfasını widget içinde gösterir (✎ adres, ↻ yenile). |
 | **YouTube** | Karttaki arama çubuğuyla arayın ya da bir bağlantı yapıştırın. Arama sonuçları ve çalma listeleri liste olarak, oynayan video ise yalnızca video olarak görünür. 📌 açık videoyu/listeyi bu widget'a kaydeder, ⌂ kayıtlı bağlantıya döner, ← listeye döner. OCA açılırken videolar kendiliğinden başlamaz. Widget'a ya da üst bardaki şarkı adına tıklayınca öne gelir; başka yere tıklayınca geri gider. |

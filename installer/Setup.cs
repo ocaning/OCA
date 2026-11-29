@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.VisualBasic.FileIO;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("OCA Setup")]
@@ -72,13 +73,26 @@ namespace OCASetup
         }
 
         // ---------------------------------------------------------------- çalışan kabuğu düzgünce kapat
-        static void StopShells(Action<string> status)
+        // keepTaskbar: kurulum/güncellemede OCA hemen yeniden açılacak; görev çubuğunun otomatik gizlemesi kapatılmasın
+        // (kapatılıp açılırsa pencereler bir an yeniden boyutlanır). Kaldırmada tam çıkış: otomatik gizleme de kapanır.
+        static void StopShells(Action<string> status, bool keepTaskbar)
         {
             // OCA: kapanma sinyali (görev çubuğu ve Windows ayarları geri yüklenir)
             try
             {
                 EventWaitHandle ev;
-                if (EventWaitHandle.TryOpenExisting("Local\\OCAShellQuit", out ev)) { if (status != null) status(L.T("OCA kapatılıyor…", "Closing OCA…")); ev.Set(); }
+                if (keepTaskbar && EventWaitHandle.TryOpenExisting("Local\\OCAShellQuitForUpdate", out ev))
+                {
+                    if (status != null) status(L.T("OCA kapatılıyor…", "Closing OCA…"));
+                    ev.Set();
+                    WaitExit("OCA", 8000, false);
+                }
+                // 1.2'den eski OCA yalnızca bu sinyali dinler
+                if (Process.GetProcessesByName("OCA").Length > 0 && EventWaitHandle.TryOpenExisting("Local\\OCAShellQuit", out ev))
+                {
+                    if (status != null) status(L.T("OCA kapatılıyor…", "Closing OCA…"));
+                    ev.Set();
+                }
             }
             catch { }
             WaitExit("OCA", 10000);
@@ -88,11 +102,69 @@ namespace OCASetup
             CloseWidgetBrowsers();
         }
 
-        static void WaitExit(string name, int ms)
+        static void WaitExit(string name, int ms, bool kill = true)
         {
             var until = DateTime.Now.AddMilliseconds(ms);
             while (DateTime.Now < until && Process.GetProcessesByName(name).Length > 0) Thread.Sleep(200);
+            if (!kill) return;
             foreach (var p in Process.GetProcessesByName(name)) { try { p.Kill(); p.WaitForExit(3000); } catch { } }
+        }
+
+        // ---- Windows görev çubuğunu tamamen eski hâline getir (OCA çökmüş ya da eski sürüm olsa bile)
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage, uEdge; public int l, t, r, b; public IntPtr lParam; }
+        [System.Runtime.InteropServices.DllImport("shell32.dll")] static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA d);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string name);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+
+        static void RestoreTaskbar()
+        {
+            try
+            {
+                foreach (var cls in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+                {
+                    IntPtr h = IntPtr.Zero;
+                    while ((h = FindWindowEx(IntPtr.Zero, h, cls, null)) != IntPtr.Zero) { SetWindowRgn(h, IntPtr.Zero, true); ShowWindow(h, 8); }   // SW_SHOWNA
+                }
+                var abd = new APPBARDATA();
+                abd.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(APPBARDATA));
+                abd.hWnd = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null);
+                abd.lParam = IntPtr.Zero;              // otomatik gizleme kapalı
+                SHAppBarMessage(0xA, ref abd);         // ABM_SETSTATE
+            }
+            catch { }
+        }
+
+        // ---- Masaüstü gruplarındaki dosya ve klasörleri masaüstüne geri taşı (OCA'nın "Masaüstüne çıkar"ıyla aynı ad kuralı)
+        static void MoveGroupsBack(Action<string> status)
+        {
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Masaüstü Grupları");
+            if (!Directory.Exists(root)) return;
+            string desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (status != null) status(L.T("Masaüstü gruplarındaki dosyalar masaüstüne taşınıyor…", "Moving files from desktop groups back to the desktop…"));
+            Func<string, bool> isIni = p => Path.GetFileName(p).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase);
+            foreach (var g in Directory.GetDirectories(root))
+            {
+                foreach (var src in Directory.GetFileSystemEntries(g))
+                {
+                    if (isIni(src)) continue;
+                    try
+                    {
+                        string name = Path.GetFileName(src);
+                        bool isDir = Directory.Exists(src);
+                        string target = Path.Combine(desk, name);
+                        for (int k = 2; File.Exists(target) || Directory.Exists(target); k++)
+                            target = Path.Combine(desk, (isDir ? name : Path.GetFileNameWithoutExtension(name)) + " (" + k + ")" + (isDir ? "" : Path.GetExtension(name)));
+                        if (isDir) FileSystem.MoveDirectory(src, target); else FileSystem.MoveFile(src, target);
+                    }
+                    catch { }   // taşınamayan (açık/kilitli) dosya grubun klasöründe kalır, silinmez
+                }
+                // Yalnızca gerçekten boşaldıysa grubun klasörünü sil
+                try { if (Directory.GetFileSystemEntries(g).All(isIni)) Directory.Delete(g, true); } catch { }
+            }
+            try { if (Directory.GetFileSystemEntries(root).Length == 0) Directory.Delete(root); } catch { }
         }
 
         static void CloseWidgetBrowsers()
@@ -120,7 +192,7 @@ namespace OCASetup
         // ---------------------------------------------------------------- kurulum
         public static void Install(bool startWithWindows, Action<string> status)
         {
-            StopShells(status);
+            StopShells(status, true);
             if (status != null) status(L.T("Dosyalar kopyalanıyor…", "Copying files…"));
             Directory.CreateDirectory(InstallDir);
             Extract("OCA.exe", Exe);
@@ -198,7 +270,9 @@ namespace OCASetup
         // ---------------------------------------------------------------- kaldırma
         public static void Uninstall(bool removeData, Action<string> status)
         {
-            StopShells(status);
+            StopShells(status, false);
+            RestoreTaskbar();          // görev çubuğu görünür, otomatik gizleme kapalı
+            MoveGroupsBack(status);    // gruplardaki dosyalar masaüstüne döner
             if (status != null) status(L.T("Dosyalar kaldırılıyor…", "Removing files…"));
             foreach (var f in new[] { StartMenuLink, StartupLink }) try { if (File.Exists(f)) File.Delete(f); } catch { }
             OCA.LogonTask.Delete();
@@ -252,7 +326,8 @@ namespace OCASetup
             {
                 TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 16, 0, 14), Foreground = new SolidColorBrush(Ink),
                 Text = uninstall
-                    ? L.T("OCA bu bilgisayardan kaldırılacak. Windows görev çubuğu ve ayarları eski hâline döner.", "OCA will be removed from this PC. The Windows taskbar and settings are restored.")
+                    ? L.T("OCA bu bilgisayardan kaldırılacak. Windows görev çubuğu geri gelir (otomatik gizleme kapanır) ve masaüstü gruplarındaki dosyalar masaüstüne geri taşınır.",
+                          "OCA will be removed from this PC. The Windows taskbar comes back (auto-hide turned off) and files in desktop groups are moved back to the desktop.")
                     : L.T("Windows 11 için ada tarzı masaüstü kabuğu: üst bar, dock, Başlat, widget'lar ve masaüstü grupları. Yönetici izni gerekmez.",
                           "An island-style desktop shell for Windows 11: top bar, dock, Start, widgets and desktop groups. No administrator rights needed.")
             };

@@ -51,6 +51,7 @@ namespace OCA
                 if (p.Length > 8 && p[8].Length > 0) w.ProfileKey = p[8];
                 // Hangi masaüstünde açıldığı (eski kayıtlarda yok: 1. masaüstüne ait say)
                 w.Desk = p.Length > 9 && p[9].Length > 0 ? p[9] : (VDesk.All().FirstOrDefault() ?? VDesk.Current);
+                w.DesktopView = p.Length > 10 && p[10] == "masaustu";   // web sitesi widget'ı: varsayılan mobil görünüm
                 w.Place(x, y);
                 w.Win.Show();
                 w.Build();
@@ -129,7 +130,7 @@ namespace OCA
             try
             {
                 File.WriteAllLines(MetaFile, Tiles.Select(t =>
-                    t.Type + "|" + (int)t.Win.Left + "|" + (int)t.Win.Top + "|" + t.Cols + "|" + t.Rows + "|" + t.ColorKey + "|" + t.Transparency + "|" + (t.Extra ?? "") + "|" + (t.ProfileKey ?? "") + "|" + (t.Desk ?? "")).ToArray());
+                    t.Type + "|" + (int)t.Win.Left + "|" + (int)t.Win.Top + "|" + t.Cols + "|" + t.Rows + "|" + t.ColorKey + "|" + t.Transparency + "|" + (t.Extra ?? "") + "|" + (t.ProfileKey ?? "") + "|" + (t.Desk ?? "") + "|" + (t.DesktopView ? "masaustu" : "")).ToArray());
             }
             catch (Exception e) { App.Log("Widget kaydedilemedi: " + e.Message); }
         }
@@ -215,6 +216,7 @@ namespace OCA
         WebCard web;
         public string ProfileKey;            // (eski) web/YouTube profil kimliği; artık ortak profil kullanılıyor
         public string Desk = "";             // açıldığı sanal masaüstü; widget yalnızca orada görünür
+        public bool DesktopView;             // web sitesi widget'ı siteleri masaüstü görünümünde açsın (varsayılan: mobil)
 
         public const double CellW = 150, CellH = 128;
         const int MaxCells = 5;

@@ -38,7 +38,7 @@ Set-Content $gen -Encoding UTF8 -Value @"
 namespace OCASetup { static class Version { public const string Text = "$version"; } }
 "@
 $setupRefs = @("$wpf\PresentationFramework.dll", "$wpf\PresentationCore.dll", "$wpf\WindowsBase.dll", "$fw\System.Xaml.dll", "$fw\System.dll",
-  "$fw\System.Core.dll", "$fw\System.Drawing.dll", "$fw\System.Management.dll", "$fw\Microsoft.CSharp.dll")
+  "$fw\System.Core.dll", "$fw\System.Drawing.dll", "$fw\System.Management.dll", "$fw\Microsoft.CSharp.dll", "$fw\Microsoft.VisualBasic.dll")
 $setupExe = Join-Path $dist 'OCA-Setup.exe'
 & "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$icon" "/out:$setupExe" `
   "/resource:$ocaExe,OCA.exe" "/resource:$(Join-Path $root 'LICENSE'),LICENSE.txt" ($setupRefs | ForEach-Object { "/r:$_" }) `

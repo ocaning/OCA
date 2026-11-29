@@ -112,13 +112,24 @@ namespace OCA
         }
 
         // Kurulum / kaldırma / güncelleme programı OCA'yı düzgünce kapatabilsin (görev çubuğu ve ayarlar geri yüklensin)
-        public const string QuitEventName = "Local\\OCAShellQuit";
+        // İki sinyal: tam çıkış (kaldırma) → görev çubuğu otomatik gizlemesi de kapanır; güncelleme/yeniden kurulum → OCA
+        // hemen yeniden açılacağı için görev çubuğu otomatik gizli kalır (yoksa pencereler bir an yeniden boyutlanır)
+        public const string QuitEventName = "Local\\OCAShellQuit", UpdateQuitEventName = "Local\\OCAShellQuitForUpdate";
         static void ListenForQuit()
         {
             var ev = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
-            var t = new Thread(delegate() { ev.WaitOne(); OnUi(Quit); }) { IsBackground = true, Name = "OCAQuit" };
+            var up = new EventWaitHandle(false, EventResetMode.AutoReset, UpdateQuitEventName);
+            var t = new Thread(delegate()
+            {
+                int which = WaitHandle.WaitAny(new WaitHandle[] { ev, up });
+                if (which == 0) OnUi(Quit); else OnUi(delegate { app.Shutdown(); });
+            }) { IsBackground = true, Name = "OCAQuit" };
             t.Start();
         }
+
+        // Kullanıcı OCA'dan çıktı (ya da OCA kaldırılıyor): Windows görev çubuğu tamamen eski hâline, otomatik gizleme
+        // kapalı olarak döner. Yeniden başlatma, güncelleme ve Windows kapanışı bunu yapmaz.
+        static bool fullQuit;
 
         static void Boot()
         {
@@ -295,6 +306,7 @@ namespace OCA
             try { KeyHook.Stop(); } catch { }
             try { TrayHost.Stop(); } catch { }
             try { Taskbar.Restore(); } catch { }
+            if (fullQuit) try { Taskbar.SetAutoHide(false); } catch { }
             try { WinAnim.Restore(); } catch { }
             try { WinAnim.RestoreTransitions(); } catch { }
             try { if (Groups != null) Groups.Save(); } catch { }
@@ -330,7 +342,7 @@ namespace OCA
                 N.SetWindowPos(Top.CenterW.Handle, N.HWND_TOPMOST, 0, 0, 0, 0, N.SWP_NOMOVE | N.SWP_NOSIZE | N.SWP_NOACTIVATE);
         }
 
-        public static void Quit() { app.Shutdown(); }
+        public static void Quit() { fullQuit = true; app.Shutdown(); }
 
         public static void RestartSelf()
         {

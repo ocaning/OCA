@@ -136,6 +136,17 @@ namespace OCA
             while ((s = N.FindWindowEx(IntPtr.Zero, s, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) { SetWindowRgn(s, IntPtr.Zero, true); N.ShowWindow(s, 8); }
         }
 
+        // OCA'dan çıkınca: görev çubuğunun otomatik gizlemesini kapat (Windows'un varsayılan, sabit görev çubuğu)
+        public static void SetAutoHide(bool on)
+        {
+            var abd = new APPBARDATA();
+            abd.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+            abd.hWnd = Tray();
+            abd.lParam = new IntPtr(on ? 1 : 0);
+            N.SHAppBarMessage(0xA, ref abd);   // ABM_SETSTATE
+            App.Log("Gorev cubugu otomatik gizleme: " + (on ? "acik" : "kapali"));
+        }
+
         // Görev çubuğu kendini gizlesin ki pencereler tüm ekranı kullansın
         public static void EnsureAutoHide()
         {

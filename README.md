@@ -26,7 +26,7 @@ OCA replaces the look and feel of the Windows desktop without changing Windows i
 - The **Windows taskbar is hidden** while OCA runs. Its jobs move to three floating "islands" at the top of the screen and a **dock** at the bottom.
 - Pressing the **Windows key** opens OCA's own **Start menu** instead of the Windows one.
 - The desktop gets **widgets** (calendar, weather, notes, a website, a YouTube player) and **desktop groups** for tidying files.
-- When you quit OCA, Windows goes back to exactly how it was: the taskbar returns and the settings OCA changed for the session are restored.
+- When you quit OCA (dock menu → *Quit OCA*), Windows goes back to how it was: the taskbar returns with auto-hide turned off, and the settings OCA changed for the session are restored.
 
 Your apps, files and Windows settings stay untouched; OCA only changes how you reach them.
 
@@ -89,7 +89,7 @@ Add a widget from the dock menu (right-click the dock). Every widget can be:
 | **Calendar** | Browse months with ‹ › or the mouse wheel; *Today* jumps back. Double-click a day to write a note for it; days with notes get a dot. |
 | **Weather** | Real forecast from Open-Meteo. Click ⚙ and type a city (e.g. "lon" → London). The choice is remembered. Make it wider for a 5-day forecast. |
 | **Note** | Click the text to edit it in place. Click outside or press Ctrl+Enter to save, Esc to cancel. |
-| **Website** | Shows any web page inside the widget (✎ changes the address, ↻ reloads). |
+| **Website** | Shows any web page inside the widget (✎ changes the address, ↻ reloads). Sites open in their mobile layout, which reads better in a small card; the phone/monitor button switches that widget between mobile and desktop view. |
 | **YouTube** | Use the search bar on the card to search, or paste a link. Search results and playlists show as a list, and a playing video fills the widget. 📌 saves the open video or playlist to this widget, ⌂ goes back to the saved link and ← goes back to the list. Videos never start by themselves when OCA starts. Click the widget, or the song title in the top bar, to bring it to the front; click anywhere else to send it back. |
 
 ### Desktop groups
@@ -124,9 +124,10 @@ Choose **one** of these:
 
 The uninstaller:
 
-1. closes OCA properly; the Windows taskbar and the settings OCA changed come back right away
-2. removes the program folder, the Start menu shortcut, the Start-with-Windows task and the *Installed apps* entry
-3. keeps your settings and widget data in `%LOCALAPPDATA%\OCA`, unless you tick **Also delete my settings and widget data**
+1. closes OCA properly; the Windows taskbar comes back right away with auto-hide turned off, and the settings OCA changed are restored
+2. moves the files and folders in your desktop groups back to the desktop (if a name is already taken, the moved item gets " (2)"; a file that is open in another app stays in its group folder under `%USERPROFILE%\Masaüstü Grupları`)
+3. removes the program folder, the Start menu shortcut, the Start-with-Windows task and the *Installed apps* entry
+4. keeps your settings and widget data in `%LOCALAPPDATA%\OCA`, unless you tick **Also delete my settings and widget data**
 
 Silent uninstall (for scripts): `"%LOCALAPPDATA%\Programs\OCA\Uninstall.exe" /uninstall /silent`
 
@@ -178,7 +179,7 @@ OCA, Windows'un kendisini değiştirmeden masaüstünün görünüşünü ve kul
 - OCA çalışırken **Windows görev çubuğu gizlenir**. Görevleri ekranın üstündeki üç yüzen "ada"ya ve alttaki **dock**'a geçer.
 - **Windows tuşu**, Windows'un değil OCA'nın kendi **Başlat menüsünü** açar.
 - Masaüstüne **widget'lar** (takvim, hava durumu, not, web sitesi, YouTube oynatıcısı) ve dosyaları toplamak için **masaüstü grupları** gelir.
-- OCA'dan çıktığınızda Windows tam olarak eski hâline döner: görev çubuğu geri gelir, oturum için değiştirilen ayarlar eski değerine döner.
+- OCA'dan çıktığınızda (dock menüsü → *OCA'dan çık*) Windows eski hâline döner: görev çubuğu otomatik gizleme kapalı olarak geri gelir, oturum için değiştirilen ayarlar eski değerine döner.
 
 Uygulamalarınız, dosyalarınız ve Windows ayarlarınız olduğu gibi kalır; OCA yalnızca onlara nasıl ulaştığınızı değiştirir.
 
@@ -241,7 +242,7 @@ Widget'ı dock menüsünden ekleyin (dock'a sağ tık). Her widget:
 | **Takvim** | Ayları ‹ › ya da fare tekerleğiyle gezin; *Bugün* geri getirir. Bir güne çift tıklayıp o güne not yazın; notlu günlerde nokta görünür. |
 | **Hava durumu** | Open-Meteo'dan gerçek tahmin. ⚙'e tıklayıp şehir yazın (ör. "ank" → Ankara); seçim hatırlanır. Genişletince 5 günlük tahmin görünür. |
 | **Not** | Yazıya tıklayıp yerinde düzenleyin. Dışarı tıklamak ya da Ctrl+Enter kaydeder, Esc vazgeçer. |
-| **Web sitesi** | Herhangi bir web sayfasını widget içinde gösterir (✎ adres, ↻ yenile). |
+| **Web sitesi** | Herhangi bir web sayfasını widget içinde gösterir (✎ adres, ↻ yenile). Siteler küçük kartta daha okunaklı olsun diye mobil görünümde açılır; telefon/ekran düğmesi o widget'ı mobil ve masaüstü görünümü arasında değiştirir. |
 | **YouTube** | Karttaki arama çubuğuyla arayın ya da bir bağlantı yapıştırın. Arama sonuçları ve çalma listeleri liste olarak, oynayan video ise yalnızca video olarak görünür. 📌 açık videoyu/listeyi bu widget'a kaydeder, ⌂ kayıtlı bağlantıya döner, ← listeye döner. OCA açılırken videolar kendiliğinden başlamaz. Widget'a ya da üst bardaki şarkı adına tıklayınca öne gelir; başka yere tıklayınca geri gider. |
 
 #### Masaüstü grupları
@@ -276,9 +277,10 @@ OCA, Windows'un görüntü dilini izler: Windows Türkçe ise Türkçe, değilse
 
 Kaldırıcı:
 
-1. OCA'yı düzgünce kapatır; Windows görev çubuğu ve OCA'nın değiştirdiği ayarlar hemen geri gelir
-2. program klasörünü, Başlat menüsü kısayolunu, Windows açılışında başlatma görevini ve *Yüklü uygulamalar* kaydını siler
-3. `%LOCALAPPDATA%\OCA` içindeki ayarlarınızı ve widget verilerinizi korur; **Ayarlarımı ve widget verilerimi de sil**'i işaretlerseniz onlar da silinir
+1. OCA'yı düzgünce kapatır; Windows görev çubuğu otomatik gizleme kapalı olarak hemen geri gelir, OCA'nın değiştirdiği ayarlar eski hâline döner
+2. masaüstü gruplarınızdaki dosya ve klasörleri masaüstüne geri taşır (aynı adda bir şey varsa taşınana " (2)" eklenir; başka bir uygulamada açık olan dosya `%USERPROFILE%\Masaüstü Grupları` altındaki grup klasöründe kalır)
+3. program klasörünü, Başlat menüsü kısayolunu, Windows açılışında başlatma görevini ve *Yüklü uygulamalar* kaydını siler
+4. `%LOCALAPPDATA%\OCA` içindeki ayarlarınızı ve widget verilerinizi korur; **Ayarlarımı ve widget verilerimi de sil**'i işaretlerseniz onlar da silinir
 
 Sessiz kaldırma (betikler için): `"%LOCALAPPDATA%\Programs\OCA\Uninstall.exe" /uninstall /silent`
 

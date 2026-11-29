@@ -146,6 +146,10 @@ namespace OCA
             // ---- Metin boyutu ----
             { "Metin boyutu", "Text size" }, { "Varsayılana dön (%100)", "Reset to default (100%)" },
             { "Masaüstü grupları, üst bar, Başlat ve menüler. Windows'un ölçek ayarını değiştirmez.", "Desktop groups, top bar, Start and menus. Doesn't change the Windows scale setting." },
+
+            // ---- Web sitesi widget'ı görünümü ----
+            { "Mobil görünüm · masaüstü görünümüne geç", "Mobile view · switch to desktop view" },
+            { "Masaüstü görünümü · mobil görünüme geç", "Desktop view · switch to mobile view" },
         };
     }
 }

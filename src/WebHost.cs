@@ -71,7 +71,7 @@ namespace OCA
         Border HeadButton(string glyph, string tip, Action act)
         {
             var b = Ui.Button(Ui.G(glyph, 11, see ? Colors.White : Ui.Ink2), 8, act);
-            b.Width = 26; b.Height = 24; b.ToolTip = tip;
+            b.Width = 26; b.Height = 24; b.ToolTip = Lang.S(tip);
             DockPanel.SetDock(b, System.Windows.Controls.Dock.Right);
             return b;
         }
@@ -94,6 +94,9 @@ namespace OCA
             else
             {
                 head.Children.Add(HeadButton("\uE70F", "Adresi değiştir", Ask));
+                // Görünüm: telefon = mobil görünüm (varsayılan), ekran = masaüstü görünümü. Tıklayınca diğerine geçer.
+                head.Children.Add(HeadButton(w.DesktopView ? "" : "",
+                    w.DesktopView ? "Masaüstü görünümü · mobil görünüme geç" : "Mobil görünüm · masaüstü görünümüne geç", ToggleView));
                 head.Children.Add(HeadButton("\uE72B", "Geri", Back));
             }
 
@@ -162,9 +165,21 @@ namespace OCA
             if (!AreaRect(out x, out y, out cw, out ch)) { w.Win.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(Start)); return; }
             if (Host != null) Host.Close();
             if (status != null) status.Text = Lang.S(Yt ? "YouTube açılıyor…" : "Tarayıcı açılıyor…");
-            Host = new BrowserHost(this, SavedUrl, Yt ? YouTubeScript : null);
+            Host = new BrowserHost(this, SavedUrl, Yt ? YouTubeScript : null, Mobile);
             Host.SetHidden(Hidden);
             Host.Start(x, y, cw, ch);
+        }
+
+        // Web sitesi widget'ı siteleri mobil görünümde açar (dar kartta daha okunaklı); YouTube'un kendi düzeni korunur
+        bool Mobile { get { return !Yt && !w.DesktopView; } }
+
+        void ToggleView()
+        {
+            w.DesktopView = !w.DesktopView;
+            w.Saved();
+            w.Build();
+            if (Host != null && Host.Alive && Host.SetMobile(Mobile)) return;
+            Start();
         }
 
         // Pencereyi yeniden açmadan aynı pencerede başka sayfaya git. Bu her zaman kullanıcının bilerek yaptığı bir açılış
@@ -176,7 +191,7 @@ namespace OCA
             if (Host != null) Host.Close();
             int x, y, cw, ch;
             if (!AreaRect(out x, out y, out cw, out ch)) return;
-            Host = new BrowserHost(this, url, Yt ? YouTubeScript : null);
+            Host = new BrowserHost(this, url, Yt ? YouTubeScript : null, Mobile);
             Host.SetHidden(Hidden);
             Host.Start(x, y, cw, ch);
         }
@@ -395,10 +410,65 @@ namespace OCA
         // Bu pencere bir web/YouTube widget'ına mı ait? (üst bar etkin uygulama sayarken yok sayar)
         public static bool IsWidget(IntPtr h) { return h != IntPtr.Zero && all.ContainsKey(h); }
 
-        public BrowserHost(WebCard card, string url, string script)
+        public BrowserHost(WebCard card, string url, string script, bool mobile)
         {
-            this.card = card; this.url = url; this.script = script;
+            this.card = card; this.url = url; this.script = script; this.mobile = mobile;
             id = Guid.NewGuid().ToString("N").Substring(0, 10);
+        }
+
+        // ---------------- mobil görünüm ----------------
+        // Siteler, tarayıcı kendini Android telefon olarak tanıttığında mobil sayfalarını (büyük yazı, tek sütun) gönderiyor.
+        // Bu yalnızca bu widget'ın sekmesine uygulanır (denetim kanalı üzerinden); tarayıcının kendisi ve diğer
+        // widget'lar etkilenmez.
+        bool mobile;
+        static string mobileUa;
+        static object brands;
+
+        async Task ApplyMobile()
+        {
+            if (cdp == null || !cdp.Open) return;
+            try
+            {
+                if (mobileUa == null)
+                {
+                    // Tarayıcının gerçek sürümü: mobil kimlik aynı Chrome sürümünü söylesin
+                    const string expr = "JSON.stringify({ua:navigator.userAgent,b:(navigator.userAgentData&&navigator.userAgentData.brands)||[]})";
+                    var res = await cdp.Send("Runtime.evaluate", new Dictionary<string, object> { { "expression", expr }, { "returnByValue", true } });
+                    var result = res != null && res.ContainsKey("result") ? res["result"] as Dictionary<string, object> : null;
+                    var inner = result != null && result.ContainsKey("result") ? result["result"] as Dictionary<string, object> : null;
+                    string json = inner != null && inner.ContainsKey("value") ? inner["value"] as string : null;
+                    var d = json != null ? new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object> : null;
+                    string ua = d != null && d.ContainsKey("ua") ? d["ua"] as string : "";
+                    var m = Regex.Match(ua ?? "", @"Chrome/(\d+)");
+                    mobileUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" +
+                               (m.Success ? m.Groups[1].Value : "130") + ".0.0.0 Mobile Safari/537.36";
+                    brands = d != null && d.ContainsKey("b") ? d["b"] : new object[0];
+                }
+                var meta = new Dictionary<string, object>
+                {
+                    { "brands", brands ?? new object[0] }, { "platform", "Android" }, { "platformVersion", "10.0.0" },
+                    { "architecture", "" }, { "model", "K" }, { "mobile", true }
+                };
+                await cdp.Send("Emulation.setUserAgentOverride", new Dictionary<string, object>
+                    { { "userAgent", mobileUa }, { "platform", "Linux armv8l" }, { "userAgentMetadata", meta } });
+            }
+            catch (Exception e) { App.Log("Mobil gorunum ayarlanamadi: " + e.Message); }
+        }
+
+        // Görünümü değiştir ve sayfayı yeniden yükle; denetim kanalı yoksa false (widget pencereyi yeniden açar)
+        public bool SetMobile(bool on)
+        {
+            mobile = on;
+            if (cdp == null || !cdp.Open) return false;
+            SwitchView(on);
+            return true;
+        }
+
+        async void SwitchView(bool on)
+        {
+            if (on) await ApplyMobile();
+            else await cdp.Send("Emulation.setUserAgentOverride", new Dictionary<string, object> { { "userAgent", "" } });   // boş = geri al
+            if (cdp != null && cdp.Open) await cdp.Send("Page.reload", new Dictionary<string, object> { { "ignoreCache", true } });
         }
 
         public bool Alive { get { return Hwnd != IntPtr.Zero && N.IsWindow(Hwnd); } }
@@ -608,6 +678,7 @@ namespace OCA
             // Brave'de sayfa başı betiği yalnızca Page alanı etkinken çalışıyor
             await cdp.Send("Page.enable", new Dictionary<string, object>());
             if (script != null) await cdp.Send("Page.addScriptToEvaluateOnNewDocument", new Dictionary<string, object> { { "source", script } });
+            if (mobile) await ApplyMobile();   // sayfaya gitmeden önce: site ilk istekte mobil sayfasını göndersin
             await cdp.Send("Page.navigate", new Dictionary<string, object> { { "url", url } });
             App.Log("Web widget sayfaya yonlendi: " + url);
             if (url.Contains("#mmplay")) PlayKick();

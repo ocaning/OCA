@@ -82,7 +82,33 @@ namespace OCA
             var r = new List<RECT>();
             foreach (var w in wins)
                 if (!w.Minimized && w.Frame.Right - w.Frame.Left > 40 && w.Frame.Bottom - w.Frame.Top > 40) r.Add(w.Frame);
+            AddOwnedRects(r);
             return r;
+        }
+
+        // Sahipli pencereler görev çubuğu listesine girmez (çift simge olmasın) ama ekranı yine kaplar. Eski Delphi
+        // programlarında (ör. SBAHBS) ana form gizli bir TApplication penceresine sahiplidir: sayılmazsa üstündeki
+        // adalar "altında pencere yok" sanılıp masaüstündeymiş gibi sabit kalıyordu.
+        static void AddOwnedRects(List<RECT> r)
+        {
+            N.EnumWindows(delegate(IntPtr h, IntPtr l)
+            {
+                try
+                {
+                    if (N.GetWindow(h, 4) == IntPtr.Zero) return true;              // sahipsizler List()'te zaten var
+                    if (!N.IsWindowVisible(h) || N.IsIconic(h) || N.Cloaked(h)) return true;
+                    long ex = N.GetWindowLongPtr(h, N.GWL_EXSTYLE).ToInt64();
+                    if ((ex & N.WS_EX_APPWINDOW) != 0) return true;                  // List()'te zaten var
+                    if ((ex & N.WS_EX_TOOLWINDOW) != 0) return true;                 // menü, ipucu, yüzen araç
+                    if (N.GetWindowTextLength(h) == 0) return true;
+                    if (SkipClasses.Contains(N.ClassOf(h))) return true;
+                    if (N.PidOf(h) == OwnPid) return true;
+                    RECT f = N.FrameOf(h);
+                    if (f.Right - f.Left > 40 && f.Bottom - f.Top > 40) r.Add(f);
+                }
+                catch { }
+                return true;
+            }, IntPtr.Zero);
         }
 
         // fg: son GERÇEK ön plan uygulaması (App.StableForeground). Ekran boyunda başlıksız sistem pencereleri (dokunmatik

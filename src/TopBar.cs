@@ -46,28 +46,141 @@ namespace OCA
         string taskSig = "", deskSig = "";
         readonly List<IntPtr> order = new List<IntPtr>();
 
+        Border leftPill, centerPill, rightPill;
+
         public TopBar()
         {
-            LeftW = MakeWindow(BuildLeft());
-            CenterW = MakeWindow(BuildCenter());
-            RightW = MakeWindow(BuildRight());
+            LeftW = MakeWindow(leftPill = (Border)BuildLeft());
+            CenterW = MakeWindow(centerPill = (Border)BuildCenter());
+            RightW = MakeWindow(rightPill = (Border)BuildRight());
             double home = TopGap - Inset;
             LeftR = new Reveal(LeftW, true, home, Inset);
             CenterR = new Reveal(CenterW, true, home, Inset);
             RightR = new Reveal(RightW, true, home, Inset);
-            LeftW.SizeChanged += delegate { LeftW.Left = 12 - Inset; };
-            CenterW.SizeChanged += delegate { CenterW.Left = Math.Round((SystemParameters.PrimaryScreenWidth - CenterW.ActualWidth) / 2); };
-            RightW.SizeChanged += delegate { RightW.Left = SystemParameters.PrimaryScreenWidth - 12 + Inset - RightW.ActualWidth; };
+            foreach (var w in new[] { LeftW, CenterW, RightW })
+            {
+                var win = w;
+                win.SizeChanged += delegate { Place(win); };
+                AttachDrag(win);
+            }
+            MouseButtonEventHandler look = delegate(object s, MouseButtonEventArgs e) { if (e.Handled) return; e.Handled = true; Look.TopLookMenu(); };
+            leftPill.MouseRightButtonUp += look;
+            rightPill.MouseRightButtonUp += look;
+            Tint();
+            ApplyIconSize();
             Media.Changed += UpdateMusic;
+            // Çözünürlük/ölçek değişince (açılışta ekran sürücüsü geç hazır olunca da) adaları kayıtlı yerlerine yeniden koy.
+            // Kırpma yalnızca ekrana uygulanır, kayıtlı kayma değişmez: ekran sonradan normale dönünce ada eski yerine gelir.
+            SystemEvents.DisplaySettingsChanged += delegate
+            {
+                CenterW.Dispatcher.BeginInvoke(new Action(PlaceAll));
+                Later(1500, PlaceAll);
+            };
+        }
+
+        static void Later(int ms, Action a)
+        {
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            t.Tick += delegate { t.Stop(); a(); };
+            t.Start();
         }
 
         public void Show()
         {
             foreach (var w in new[] { LeftW, CenterW, RightW }) { w.Top = TopGap - Inset; w.Show(); }
-            LeftW.Left = 12 - Inset;
-            CenterW.Left = Math.Round((SystemParameters.PrimaryScreenWidth - CenterW.ActualWidth) / 2);
-            RightW.Left = SystemParameters.PrimaryScreenWidth - 12 + Inset - RightW.ActualWidth;
+            PlaceAll();
+            Later(3000, PlaceAll);   // oturum açılışında ekran boyutu birkaç saniye içinde değişebilir
         }
+
+        // ---------------------------------------------------------- konum (sürükleyerek sağa sola)
+        double DefaultLeft(ShellWindow w)
+        {
+            double sw = SystemParameters.PrimaryScreenWidth;
+            if (w == LeftW) return 12 - Inset;
+            if (w == CenterW) return Math.Round((sw - w.ActualWidth) / 2);
+            return sw - 12 + Inset - w.ActualWidth;
+        }
+
+        int OffsetOf(ShellWindow w) { return w == LeftW ? Look.LeftX : w == CenterW ? Look.CenterX : Look.RightX; }
+
+        void SetOffset(ShellWindow w, int v)
+        {
+            if (w == LeftW) Look.LeftX = v; else if (w == CenterW) Look.CenterX = v; else Look.RightX = v;
+        }
+
+        // Ada varsayılan yerinden kaydırılmış olarak konur; ekran dışına taşmaz (görünen kenar en az 4 px içeride)
+        public void Place(ShellWindow w)
+        {
+            double sw = SystemParameters.PrimaryScreenWidth;
+            double x = DefaultLeft(w) + OffsetOf(w);
+            x = Math.Max(4 - Inset, Math.Min(sw - 4 + Inset - w.ActualWidth, x));
+            w.Left = Math.Round(x);
+        }
+
+        public void PlaceAll() { Place(LeftW); Place(CenterW); Place(RightW); }
+
+        // Adayı basılı tutup yatayda sürükle. 6 px'ten az oynayan basış normal tıklamadır; sürükleme bitince bırakma
+        // yutulur ki altındaki düğme (masaüstü numarası, Ara, simge) tetiklenmesin. Varsayılan yerine yakınsa oraya oturur.
+        void AttachDrag(ShellWindow w)
+        {
+            bool down = false, dragging = false;
+            POINT p0 = new POINT();
+            int off0 = 0;
+            w.PreviewMouseLeftButtonDown += delegate { N.GetCursorPos(out p0); off0 = OffsetOf(w); down = true; dragging = false; };
+            w.PreviewMouseMove += delegate(object s, MouseEventArgs e)
+            {
+                if (!down) return;
+                if (e.LeftButton != MouseButtonState.Pressed) { down = false; dragging = false; return; }
+                POINT p; N.GetCursorPos(out p);
+                double sc = Ui.Scale, dx = (p.X - p0.X) / sc, dy = (p.Y - p0.Y) / sc;
+                if (!dragging)
+                {
+                    if (Math.Abs(dx) < 6 && Math.Abs(dy) < 6) return;
+                    dragging = true;
+                    w.CaptureMouse();
+                    w.ForceCursor = true; w.Cursor = Cursors.SizeWE;
+                }
+                int off = (int)Math.Round(off0 + dx);
+                if (Math.Abs(off) < 12) off = 0;   // varsayılan yere mıknatıs
+                SetOffset(w, off);
+                Place(w);
+                SetOffset(w, (int)Math.Round(w.Left - DefaultLeft(w)));   // ekran kenarında kırpıldıysa gerçek kayma
+                e.Handled = true;
+            };
+            Action end = delegate
+            {
+                if (!dragging) { down = false; return; }
+                down = false; dragging = false;
+                w.ForceCursor = false; w.Cursor = null;
+                if (w.IsMouseCaptured) w.ReleaseMouseCapture();
+                Look.Save();
+            };
+            w.PreviewMouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { if (dragging) e.Handled = true; end(); };
+            w.LostMouseCapture += delegate { if (dragging) end(); };
+        }
+
+        // ---------------------------------------------------------- görünüm
+        public void Tint()
+        {
+            Look.Fade(leftPill, 0xEE, Look.TopTransparency, "");
+            Look.Fade(centerPill, 0xF5, Look.TopTransparency, "");
+            Look.Fade(rightPill, 0xEE, Look.TopTransparency, "");
+        }
+
+        double IconPx { get { return Math.Round(18 * Look.TopIconSize / 100.0); } }
+
+        // Orta adadaki uygulama simgelerinin boyutu; büyük simgede ada da biraz uzar
+        public void ApplyIconSize()
+        {
+            double h = Math.Max(PillH, IconPx + 14);
+            centerPill.Height = h;
+            centerPill.CornerRadius = new CornerRadius(h / 2);
+            taskSig = "";
+            if (lastWins != null) UpdateTasks(lastWins, lastFg);
+        }
+
+        List<AppWin> lastWins;
+        IntPtr lastFg;
 
         static ShellWindow MakeWindow(UIElement pill)
         {
@@ -237,6 +350,7 @@ namespace OCA
 
         public void UpdateTasks(List<AppWin> wins, IntPtr fg)
         {
+            lastWins = wins; lastFg = fg;
             // Kararlı sıra: ilk görüldüğü sıra
             var alive = new HashSet<IntPtr>(wins.Select(w => w.Hwnd));
             order.RemoveAll(h => !alive.Contains(h));
@@ -250,14 +364,15 @@ namespace OCA
             tasks.Children.Clear();
             chipOf.Clear();
             int max = 7;
+            double isz = IconPx, bh = Math.Max(26, isz + 8);
             foreach (var w in shown.Take(max))
             {
                 var win = w;
                 bool active = w.Hwnd == fg && !w.Minimized;
                 var chip = new StackPanel { Orientation = Orientation.Horizontal };
-                var icon = Icons.Get(w.IconName, 32);
-                if (icon != null) chip.Children.Add(Ui.Img(icon, 18));
-                else chip.Children.Add(Ui.G("", 14, Ui.Ink2));
+                var icon = Icons.Get(w.IconName, isz * Ui.Scale > 30 ? 64 : 32);
+                if (icon != null) chip.Children.Add(Ui.Img(icon, isz));
+                else chip.Children.Add(Ui.G("", Math.Round(isz * 14 / 18), Ui.Ink2));
                 if (active)
                 {
                     string title = w.Title.Length > 20 ? w.Title.Substring(0, 19) + "…" : w.Title;
@@ -267,7 +382,8 @@ namespace OCA
                     chip.Children.Add(t);
                 }
                 var b = Ui.Button(chip, 12, delegate { Wins.Toggle(win, win.Hwnd == N.GetForegroundWindow()); });
-                b.Height = 26; b.MinWidth = 26;
+                b.Height = bh; b.MinWidth = bh;
+                b.CornerRadius = new CornerRadius(Math.Max(12, bh / 2 - 1));
                 b.Padding = new Thickness(4, 0, 4, 0);
                 b.Margin = new Thickness(1, 0, 1, 0);
                 b.ToolTip = w.Title;

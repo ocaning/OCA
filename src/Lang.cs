@@ -56,6 +56,10 @@ namespace OCA
             { "Dock hep önde kalsın", "Keep the dock on top" }, { "Saat adası hep önde kalsın", "Keep the clock island on top" },
             { "Hep önde açıkken, üzerinde pencere varsa dock %25 küçülür; fare yaklaşınca büyür.", "When kept on top, the dock shrinks by 25% over windows and grows back as the mouse comes near." },
             { "Tarih ve saat ayarları", "Date and time settings" },
+            { "Ada görünümü (saydamlık, boyut, konum)", "Island appearance (transparency, size, position)" },
+            { "Ada saydamlığı", "Island transparency" }, { "Orta ada simge boyutu", "Centre island icon size" },
+            { "Adaları tutup sürükleyerek sağa sola taşıyabilirsin.", "Drag the islands to move them left or right." },
+            { "Adaları varsayılan yerine al", "Move the islands back to their default places" },
 
             // ---- üst bar ----
             { "Yeni masaüstü", "New desktop" }, { "Açık pencere yok", "No open windows" }, { "Videoyu öne getir", "Bring the video to front" },

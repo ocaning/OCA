@@ -8,6 +8,43 @@ using System.Windows.Media.Effects;
 
 namespace OCA
 {
+    // Ayar dosyasını çökmeye dayanıklı yaz/oku. Doğrudan üzerine yazarken mavi ekran ya da elektrik kesilirse dosya boş
+    // ya da NUL baytlarla dolu kalabiliyor ve açılışta ayarlar (adaların yeri dahil) sıfırlanıyordu. Önce .tmp'ye yazılıp
+    // diske boşaltılır, sonra tek adımda yer değiştirilir; önceki sürüm .bak olarak kalır.
+    public static class SafeFile
+    {
+        public static void Write(string path, string[] lines)
+        {
+            string tmp = path + ".tmp";
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false));
+                foreach (var l in lines) w.WriteLine(l);
+                w.Flush();
+                fs.Flush(true);
+            }
+            if (File.Exists(path)) File.Replace(tmp, path, path + ".bak", true);
+            else File.Move(tmp, path);
+        }
+
+        // Asıl dosya yoksa, boşsa ya da bozuksa yedekten oku; ikisi de kullanılamazsa null
+        public static string[] Read(string path)
+        {
+            foreach (var p in new[] { path, path + ".bak" })
+            {
+                try
+                {
+                    if (!File.Exists(p)) continue;
+                    string text = File.ReadAllText(p);
+                    if (text.Trim().Length == 0 || text.IndexOf('\0') >= 0) continue;
+                    return text.Replace("\r", "").Split('\n');
+                }
+                catch { }
+            }
+            return null;
+        }
+    }
+
     public static class Look
     {
         public static int DockTransparency;     // 0 = opak, 100 = tamamen saydam (simgeler kalır)
@@ -15,6 +52,9 @@ namespace OCA
         public static string DockColor = "";     // widget/grup paletindeki anahtar ("" = beyaz)
         public static int DockSize = 100;        // yüzde (70–140)
         public static int TextSize = 100;        // OCA yazı boyutu, yüzde (80–150), Windows ayarından bağımsız
+        public static int TopTransparency;      // üst adalar: 0 = opak, 100 = tamamen saydam (içindekiler kalır)
+        public static int TopIconSize = 100;     // orta adadaki uygulama simgeleri, yüzde (70–170)
+        public static int LeftX, CenterX, RightX; // üst adaların varsayılan yerinden yatay kayması (DIP)
 
         static string FilePath { get { return Path.Combine(App.DataDir, "gorunum.txt"); } }
 
@@ -22,8 +62,9 @@ namespace OCA
         {
             try
             {
-                if (!File.Exists(FilePath)) return;
-                foreach (var line in File.ReadAllLines(FilePath))
+                var lines = SafeFile.Read(FilePath);
+                if (lines == null) return;
+                foreach (var line in lines)
                 {
                     int i = line.IndexOf('=');
                     if (i <= 0) continue;
@@ -35,6 +76,11 @@ namespace OCA
                     else if (k == "dock.renk") DockColor = v;
                     else if (k == "dock.boyut" && int.TryParse(v, out n)) DockSize = Math.Max(70, Math.Min(140, n));
                     else if (k == "metin.boyutu" && int.TryParse(v, out n)) TextSize = Math.Max(80, Math.Min(150, n));
+                    else if (k == "ada.saydamlik" && int.TryParse(v, out n)) TopTransparency = Math.Max(0, Math.Min(100, n));
+                    else if (k == "ada.simge" && int.TryParse(v, out n)) TopIconSize = Math.Max(70, Math.Min(170, n));
+                    else if (k == "ada.sol.x" && int.TryParse(v, out n)) LeftX = n;
+                    else if (k == "ada.orta.x" && int.TryParse(v, out n)) CenterX = n;
+                    else if (k == "ada.sag.x" && int.TryParse(v, out n)) RightX = n;
                 }
             }
             catch (Exception e) { App.Log("Gorunum okunamadi: " + e.Message); }
@@ -45,14 +91,19 @@ namespace OCA
         {
             try
             {
-                File.WriteAllLines(FilePath, new[]
+                SafeFile.Write(FilePath, new[]
                 {
                     "dock.saydamlik=" + DockTransparency,
                     "dock.onde=" + (DockPinned ? "1" : "0"),
                     "saat.onde=" + (ClockPinned ? "1" : "0"),
                     "dock.renk=" + (DockColor ?? ""),
                     "dock.boyut=" + DockSize,
-                    "metin.boyutu=" + TextSize
+                    "metin.boyutu=" + TextSize,
+                    "ada.saydamlik=" + TopTransparency,
+                    "ada.simge=" + TopIconSize,
+                    "ada.sol.x=" + LeftX,
+                    "ada.orta.x=" + CenterX,
+                    "ada.sag.x=" + RightX
                 });
             }
             catch { }
@@ -170,11 +221,55 @@ namespace OCA
              .ShowAtCursor(true);
         }
 
+        static FrameworkElement SliderHead(string title, TextBlock val)
+        {
+            var head = new System.Windows.Controls.DockPanel { Margin = new Thickness(10, 8, 10, 0), Width = 200 };
+            System.Windows.Controls.DockPanel.SetDock(val, System.Windows.Controls.Dock.Right);
+            head.Children.Add(val);
+            head.Children.Add(Ui.T(title, 11.5, FontWeights.SemiBold, Ui.Muted));
+            return head;
+        }
+
+        // Üst adaların görünümü: saydamlık, orta adadaki simge boyutu, konum
+        public static void TopLookMenu()
+        {
+            var m = new PopMenu();
+            var tval = Ui.T(TopTransparency + "%", 11, FontWeights.Normal, Ui.Muted);
+            var tslider = new Slider { Minimum = 0, Maximum = 100, Value = TopTransparency, Width = 200, Margin = new Thickness(10, 4, 10, 6), IsSnapToTickEnabled = true, TickFrequency = 5, Foreground = Ui.B(Ui.Accent) };
+            tslider.ValueChanged += delegate
+            {
+                TopTransparency = (int)tslider.Value;
+                tval.Text = TopTransparency + "%";
+                if (App.Top != null) App.Top.Tint();
+            };
+            tslider.PreviewMouseUp += delegate { Save(); };
+
+            var ival = Ui.T(TopIconSize + "%", 11, FontWeights.Normal, Ui.Muted);
+            var islider = new Slider { Minimum = 70, Maximum = 170, Value = TopIconSize, Width = 200, Margin = new Thickness(10, 4, 10, 6), IsSnapToTickEnabled = true, TickFrequency = 10, Foreground = Ui.B(Ui.Accent) };
+            islider.ValueChanged += delegate
+            {
+                TopIconSize = (int)islider.Value;
+                ival.Text = TopIconSize + "%";
+                if (App.Top != null) App.Top.ApplyIconSize();
+            };
+            islider.PreviewMouseUp += delegate { Save(); };
+
+            var note = Ui.T("Adaları tutup sürükleyerek sağa sola taşıyabilirsin.", 10, FontWeights.Normal, Ui.Muted);
+            note.TextWrapping = TextWrapping.Wrap; note.MaxWidth = 200; note.Margin = new Thickness(10, 0, 10, 4);
+
+            m.Closed += delegate { Save(); };
+            m.Custom(SliderHead("Ada saydamlığı", tval)).Custom(tslider)
+             .Custom(SliderHead("Orta ada simge boyutu", ival)).Custom(islider).Custom(note).Line()
+             .Item("", "Adaları varsayılan yerine al", delegate { LeftX = CenterX = RightX = 0; Save(); if (App.Top != null) App.Top.PlaceAll(); })
+             .ShowAtCursor(false);
+        }
+
         // Saat adasına sağ tık
         public static void ClockMenu()
         {
             new PopMenu()
                 .Item(ClockPinned ? Check : "", "Hep önde kalsın", delegate { ClockPinned = !ClockPinned; Save(); Apply(); })
+                .Item("", "Ada görünümü (saydamlık, boyut, konum)", TopLookMenu)
                 .Item("", "Tarih ve saat ayarları", delegate { Shell.Open("ms-settings:dateandtime"); })
                 .ShowAtCursor(false);
         }

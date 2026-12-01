@@ -72,7 +72,7 @@ namespace OCA
             Build();
             var left = App.Top.LeftW;
             // Ada yerinde: kutu, sol adanın tam üstüne gelir
-            W.Left = left.Left;
+            W.Left = Math.Max(0, Math.Min(left.Left, SystemParameters.PrimaryScreenWidth - W.Width));   // ada sağa taşınmışsa ekrana sığsın
             W.Top = App.Top.LeftR.HomeTop;
             closing = false;
             W.Show();

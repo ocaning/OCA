@@ -54,7 +54,7 @@ namespace OCA
         public static int TextSize = 100;        // OCA yazı boyutu, yüzde (80–150), Windows ayarından bağımsız
         public static int TopTransparency;      // üst adalar: 0 = opak, 100 = tamamen saydam (içindekiler kalır)
         public static int TopIconSize = 100;     // orta adadaki uygulama simgeleri, yüzde (70–170)
-        public static int LeftX, CenterX, RightX; // üst adaların varsayılan yerinden yatay kayması (DIP)
+        public static int LeftX, RightX;         // sol/sağ üst adanın varsayılan yerinden yatay kayması (DIP)
 
         static string FilePath { get { return Path.Combine(App.DataDir, "gorunum.txt"); } }
 
@@ -79,7 +79,6 @@ namespace OCA
                     else if (k == "ada.saydamlik" && int.TryParse(v, out n)) TopTransparency = Math.Max(0, Math.Min(100, n));
                     else if (k == "ada.simge" && int.TryParse(v, out n)) TopIconSize = Math.Max(70, Math.Min(170, n));
                     else if (k == "ada.sol.x" && int.TryParse(v, out n)) LeftX = n;
-                    else if (k == "ada.orta.x" && int.TryParse(v, out n)) CenterX = n;
                     else if (k == "ada.sag.x" && int.TryParse(v, out n)) RightX = n;
                 }
             }
@@ -102,7 +101,6 @@ namespace OCA
                     "ada.saydamlik=" + TopTransparency,
                     "ada.simge=" + TopIconSize,
                     "ada.sol.x=" + LeftX,
-                    "ada.orta.x=" + CenterX,
                     "ada.sag.x=" + RightX
                 });
             }
@@ -254,13 +252,13 @@ namespace OCA
             };
             islider.PreviewMouseUp += delegate { Save(); };
 
-            var note = Ui.T("Adaları tutup sürükleyerek sağa sola taşıyabilirsin.", 10, FontWeights.Normal, Ui.Muted);
+            var note = Ui.T("Sol ve sağ adayı tutup sürükleyerek kendi yarısında taşıyabilirsin; saat adası ortada kalır.", 10, FontWeights.Normal, Ui.Muted);
             note.TextWrapping = TextWrapping.Wrap; note.MaxWidth = 200; note.Margin = new Thickness(10, 0, 10, 4);
 
             m.Closed += delegate { Save(); };
             m.Custom(SliderHead("Ada saydamlığı", tval)).Custom(tslider)
              .Custom(SliderHead("Orta ada simge boyutu", ival)).Custom(islider).Custom(note).Line()
-             .Item("", "Adaları varsayılan yerine al", delegate { LeftX = CenterX = RightX = 0; Save(); if (App.Top != null) App.Top.PlaceAll(); })
+             .Item("", "Adaları varsayılan yerine al", delegate { LeftX = RightX = 0; Save(); if (App.Top != null) App.Top.PlaceAll(); })
              .ShowAtCursor(false);
         }
 

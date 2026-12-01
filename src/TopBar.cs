@@ -57,7 +57,10 @@ namespace OCA
             LeftR = new Reveal(LeftW, true, home, Inset);
             CenterR = new Reveal(CenterW, true, home, Inset);
             RightR = new Reveal(RightW, true, home, Inset);
-            foreach (var w in new[] { LeftW, CenterW, RightW })
+            // Orta ada (saat) hep ortada sabit; yalnızca sol ve sağ ada sürüklenir. Orta ada uzayıp kısaldıkça
+            // (açık pencere sayısı) yanlardakiler ona çarpmasın diye yeniden yerleşir.
+            CenterW.SizeChanged += delegate { PlaceAll(); };
+            foreach (var w in new[] { LeftW, RightW })
             {
                 var win = w;
                 win.SizeChanged += delegate { Place(win); };
@@ -101,19 +104,27 @@ namespace OCA
             return sw - 12 + Inset - w.ActualWidth;
         }
 
-        int OffsetOf(ShellWindow w) { return w == LeftW ? Look.LeftX : w == CenterW ? Look.CenterX : Look.RightX; }
+        int OffsetOf(ShellWindow w) { return w == LeftW ? Look.LeftX : w == RightW ? Look.RightX : 0; }
 
         void SetOffset(ShellWindow w, int v)
         {
-            if (w == LeftW) Look.LeftX = v; else if (w == CenterW) Look.CenterX = v; else Look.RightX = v;
+            if (w == LeftW) Look.LeftX = v; else if (w == RightW) Look.RightX = v;
         }
 
-        // Ada varsayılan yerinden kaydırılmış olarak konur; ekran dışına taşmaz (görünen kenar en az 4 px içeride)
+        const double Gap = 8;   // yan ada ile orta ada arasında kalacak en az boşluk
+
+        // Ada varsayılan yerinden kaydırılmış olarak konur. Sol ada kendi yarısında (ekranın sol kenarı ile orta ada
+        // arasında), sağ ada da kendi yarısında kalır: orta adanın üstüne binemez, karşı tarafa geçemez. Kırpma yalnızca
+        // ekrana uygulanır; kayıtlı kayma değişmez, orta ada kısalınca ada kaydedildiği yere döner.
         public void Place(ShellWindow w)
         {
             double sw = SystemParameters.PrimaryScreenWidth;
+            if (w == CenterW) { w.Left = DefaultLeft(w); return; }
             double x = DefaultLeft(w) + OffsetOf(w);
-            x = Math.Max(4 - Inset, Math.Min(sw - 4 + Inset - w.ActualWidth, x));
+            double cl = CenterW.Left + Inset, cr = CenterW.Left + CenterW.ActualWidth - Inset;   // orta adanın görünen kenarları
+            double edgeMin = 4 - Inset, edgeMax = sw - 4 + Inset - w.ActualWidth;
+            if (w == LeftW) x = Math.Max(edgeMin, Math.Min(Math.Min(edgeMax, cl - Gap - w.ActualWidth + Inset), x));
+            else x = Math.Min(edgeMax, Math.Max(Math.Max(edgeMin, cr + Gap - Inset), x));
             w.Left = Math.Round(x);
         }
 

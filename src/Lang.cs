@@ -58,7 +58,7 @@ namespace OCA
             { "Tarih ve saat ayarları", "Date and time settings" },
             { "Ada görünümü (saydamlık, boyut, konum)", "Island appearance (transparency, size, position)" },
             { "Ada saydamlığı", "Island transparency" }, { "Orta ada simge boyutu", "Centre island icon size" },
-            { "Adaları tutup sürükleyerek sağa sola taşıyabilirsin.", "Drag the islands to move them left or right." },
+            { "Sol ve sağ adayı tutup sürükleyerek kendi yarısında taşıyabilirsin; saat adası ortada kalır.", "Drag the left and right islands to move them within their half; the clock island stays in the middle." },
             { "Adaları varsayılan yerine al", "Move the islands back to their default places" },
 
             // ---- üst bar ----
